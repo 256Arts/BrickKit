@@ -6,8 +6,9 @@ let package = Package(
     name: "BrickKit",
     defaultLocalization: "en",
     platforms: [
-        .iOS("27.0"),
-        .macOS("27.0"),
+        .iOS(.v26),
+        .macOS(.v26),
+        .visionOS(.v26),
     ],
     products: [
         // Catalog (`BrickLink.Catalog`, the BKCT file), price guide/picture caches, currency, provider protocols.

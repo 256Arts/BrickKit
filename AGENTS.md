@@ -1,6 +1,6 @@
 # BrickKit
 
-MIT Swift packages (iOS/macOS 27, Swift 6) shared by Jayden's LEGO apps: BrickStock (GPL, via `../BrickStoreKit`), the
+MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps: BrickStock (GPL, via `../BrickStoreKit`), the
 planned all-in-one App Store app, and Brick Deals. Verify: `swift test`, and
 `xcodebuild -scheme BrickKit-Package -destination generic/platform=iOS build`.
 

@@ -1,6 +1,6 @@
 # BrickKit
 
-Swift packages for LEGO® apps built on BrickLink data, for iPhone, iPad and Mac (iOS/macOS 27, Swift 6).
+Swift packages for LEGO® apps built on BrickLink data, for iPhone, iPad, Mac and Vision Pro (iOS/macOS/visionOS 26, Swift 6).
 
 | Library | What it does | Depends on |
 |---|---|---|
