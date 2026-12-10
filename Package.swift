@@ -1,0 +1,36 @@
+// swift-tools-version: 6.2
+
+import PackageDescription
+
+let package = Package(
+    name: "BrickKit",
+    defaultLocalization: "en",
+    platforms: [
+        .iOS("27.0"),
+        .macOS("27.0"),
+    ],
+    products: [
+        // Catalog (`BrickLink.Catalog`, the BKCT file), price guide/picture caches, currency, provider protocols.
+        .library(name: "BrickCore", targets: ["BrickCore"]),
+        // Lots and inventories: editing, filtering, merging, part-out, pricing, .bsx/BrickLink XML/CSV.
+        .library(name: "BrickInventoryTools", targets: ["BrickInventoryTools"]),
+        // Our own published catalog: download/update source for `CatalogStore`.
+        .library(name: "BrickCatalog", targets: ["BrickCatalog"]),
+        // BrickLink's official Store API (OAuth 1.0a, per-user keys).
+        .library(name: "BrickLinkAPI", targets: ["BrickLinkAPI"]),
+        // bricklink.com pages with no API: sales history, part-out value.
+        .library(name: "BrickLinkWeb", targets: ["BrickLinkWeb"]),
+    ],
+    targets: [
+        .target(name: "BrickCore"),
+        .target(name: "BrickInventoryTools", dependencies: ["BrickCore"]),
+        .target(name: "BrickCatalog", dependencies: ["BrickCore"]),
+        .target(name: "BrickLinkAPI", dependencies: ["BrickCore"]),
+        .target(name: "BrickLinkWeb", dependencies: ["BrickCore"]),
+        .testTarget(name: "BrickCoreTests", dependencies: ["BrickCore"]),
+        .testTarget(name: "BrickInventoryToolsTests", dependencies: ["BrickInventoryTools"]),
+        .testTarget(name: "BrickCatalogTests", dependencies: ["BrickCatalog"]),
+        .testTarget(name: "BrickLinkAPITests", dependencies: ["BrickLinkAPI"]),
+        .testTarget(name: "BrickLinkWebTests", dependencies: ["BrickLinkWeb"]),
+    ]
+)
