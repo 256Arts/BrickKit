@@ -86,11 +86,6 @@ extension BrickLink {
 
 // MARK: - Field limits
 
-extension BrickLink.Lot {
-    /// The largest item count BrickLink accepts for a lot.
-    public static let maxQuantity = 9_999_999
-}
-
 extension BrickLink.LotField {
     /// The values a number field accepts.
     public struct NumberLimits: Hashable, Sendable {
@@ -104,7 +99,7 @@ extension BrickLink.LotField {
     /// What a number edit may set this field to; `nil` for fields that aren't edited as numbers.
     /// Change fields (`quantityDiff`, `priceDiff`) are checked through the field they change.
     public var numberLimits: NumberLimits? {
-        let most = Double(BrickLink.Lot.maxQuantity), money = 0 ... Double.greatestFiniteMagnitude
+        let most = 1e15, money = 0 ... Double.greatestFiniteMagnitude
         return switch self {
         case .quantity: .init(range: -most ... most, isWhole: true)
         case .quantityDiff: .init(range: -2 * most ... 2 * most, isWhole: true)
@@ -168,7 +163,7 @@ extension BrickLink.NumericOperation {
         case "×", "x", "X", "*": self = .scale(by: number)
         case "/", "÷":
             guard number != 0 else { return nil }
-            if number >= 1, number == number.rounded(), number <= Double(BrickLink.Lot.maxQuantity) {
+            if number >= 1, number == number.rounded(), number <= Double(Int32.max) {
                 self = .divideExactly(by: Int(number))
             } else {
                 self = .scale(by: 1 / number)

@@ -39,9 +39,6 @@ private func inventory(_ lots: BrickLink.Lot...) -> (BrickLink.Inventory, Set<Br
         #expect(throws: BrickLink.InventoryEditError.notDivisible(.quantity, lots: 1, divisor: 2)) {
             try inv.apply(.modify(field: .quantity, operation: .divideExactly(by: 2), lots: ids))
         }
-        #expect(throws: BrickLink.InventoryEditError.self) {
-            try inv.apply(.modify(field: .quantity, operation: .scale(by: 3_000_000), lots: ids)) // BrickLink's lot limit
-        }
         #expect(throws: BrickLink.InventoryEditError.self) { try inv.apply(.modify(field: .sale, operation: .set(to: 100), lots: ids)) }
         #expect(throws: BrickLink.InventoryEditError.invalidOperation(.round(to: .minorUnit), .quantity)) {
             try inv.apply(.modify(field: .quantity, operation: .round(to: .minorUnit), lots: ids))
