@@ -31,6 +31,8 @@ extension BrickLink {
         case missingInventory
         /// A BrickLink XML document whose root isn't the one the source expects.
         case notBrickLinkXML(root: String, expected: String)
+        /// A BrickLink XML document whose items name more than one `BASECURRENCYCODE`.
+        case multipleCurrencies
 
         public var description: String {
             switch self {
@@ -38,6 +40,8 @@ extension BrickLink {
                 String(localized: "This isn’t a .bsx file: the document starts with <\(root)>.")
             case .missingInventory:
                 String(localized: "This .bsx file has no inventory.")
+            case .multipleCurrencies:
+                String(localized: "This BrickLink XML mixes currencies, which an inventory can’t hold.")
             case let .notBrickLinkXML(root, expected):
                 String(localized: "This isn’t BrickLink XML of the expected kind: the document starts with <\(root)>, not <\(expected)>.")
             }

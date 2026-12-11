@@ -228,6 +228,14 @@ extension BrickLink {
             workarounds: workarounds, allowsGrouping: source == .order && workarounds.contains(.groupedOrderQuantities))
 
         var report = ParseReport()
+        // The document's currency: the one `BASECURRENCYCODE` its items name (USD when none does).
+        var currencyCode: String?
+        for element in items.flatMap(\.elements) where element.name == "BASECURRENCYCODE" {
+            let code = element.text.trimmingCharacters(in: .whitespaces)
+            if code.isEmpty { continue }
+            if let currencyCode, currencyCode != code { throw InventoryFormatError.multipleCurrencies }
+            currencyCode = code
+        }
         let lots = items.map { item in
             var draft = LotDraft()
             if isWanted { draft.lot.condition = .any } // a wanted list without a condition takes either
@@ -243,7 +251,7 @@ extension BrickLink {
         case .wanted: .build
         case .plain, .plainOrWanted: lots.contains { $0.lotID != 0 } ? .store : isWanted ? .build : .collection
         }
-        return XMLImport(lots: lots, report: report, purpose: purpose)
+        return XMLImport(lots: lots, currencyCode: currencyCode ?? "USD", report: report, purpose: purpose)
     }
 
     /// Order downloads can carry a raw `&` in text; escape any that doesn't start an entity.

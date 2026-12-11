@@ -116,4 +116,12 @@ import Testing
             try BrickLink.importXML(Data("<INVENTORY/>".utf8), source: .order, catalog: nil)
         }
     }
+
+    @Test func readsTheDocumentCurrency() throws {
+        let cad = Data("<INVENTORY><ITEM><BASECURRENCYCODE>CAD</BASECURRENCYCODE></ITEM><ITEM><BASECURRENCYCODE>CAD</BASECURRENCYCODE></ITEM></INVENTORY>".utf8)
+        #expect(try BrickLink.importXML(cad, catalog: nil).currencyCode == "CAD")
+        #expect(try BrickLink.importXML(Data("<INVENTORY><ITEM/></INVENTORY>".utf8), catalog: nil).currencyCode == "USD")
+        let mixed = Data("<INVENTORY><ITEM><BASECURRENCYCODE>CAD</BASECURRENCYCODE></ITEM><ITEM><BASECURRENCYCODE>EUR</BASECURRENCYCODE></ITEM></INVENTORY>".utf8)
+        #expect(throws: BrickLink.InventoryFormatError.self) { try BrickLink.importXML(mixed, catalog: nil) }
+    }
 }
