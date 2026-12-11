@@ -229,7 +229,7 @@ extension BrickLink.Inventory {
 
         if guiState.isEmpty {
             // What a file without view state carries, so other readers find the element they expect.
-            xml.emptyElement("GuiState", attributes: [("Application", "BrickStore"), ("Version", "2")])
+            xml.emptyElement("GuiState", attributes: [("Application", "BrickKit"), ("Version", "2")])
         } else {
             for state in guiState { xml.write(state) }
         }

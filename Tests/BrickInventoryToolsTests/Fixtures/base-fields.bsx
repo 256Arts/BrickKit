@@ -187,5 +187,5 @@
    <DifferenceBaseValues ItemID="3001"/>
   </Item>
  </Inventory>
- <GuiState Application="BrickStore" Version="2"/>
+ <GuiState Application="BrickKit" Version="2"/>
 </BrickStoreXML>

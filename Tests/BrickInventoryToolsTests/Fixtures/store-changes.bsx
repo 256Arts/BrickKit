@@ -78,5 +78,5 @@
    <DifferenceBaseValues Qty="5" Comments="c"/>
   </Item>
  </Inventory>
- <GuiState Application="BrickStore" Version="2"/>
+ <GuiState Application="BrickKit" Version="2"/>
 </BrickStoreXML>

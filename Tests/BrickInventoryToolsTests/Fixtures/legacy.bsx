@@ -18,5 +18,5 @@
    <Cost>0.001</Cost>
   </Item>
  </Inventory>
- <GuiState Application="BrickStore" Version="2"/>
+ <GuiState Application="BrickKit" Version="2"/>
 </BrickStoreXML>
