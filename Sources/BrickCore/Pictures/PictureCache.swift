@@ -1,148 +1,92 @@
 import Foundation
-import os
 
 extension BrickLink {
-    public enum FetchError: Error, CustomStringConvertible, Equatable {
-        case http(Int)
-        case invalidData(String)
-        /// No price guide provider is set up (`PriceGuideCache.setProvider`).
-        case noProvider
-        case api(String)
-
-        public var description: String {
-            switch self {
-            case let .http(code): "HTTP \(code) (\(HTTPURLResponse.localizedString(forStatusCode: code)))"
-            case let .invalidData(why): "Invalid data: \(why)"
-            case .noProvider: "No price guide source is set up"
-            case let .api(why): "BrickLink API error: \(why)"
-            }
-        }
-    }
-
-    /// Item pictures: memory cache → disk cache → `img.bricklink.com`.
-    ///
-    /// Concurrent requests for one picture share a single download,
-    /// and cancelling the calling task stops waiting (and the download, once nobody else waits). Images
-    /// are cached as PNG with BrickLink's white background made transparent; decode with `Picture.makeImage()`.
-    public actor PictureCache {
+    /// Item pictures from BrickLink's image server, kept in memory and as PNG files in `Caches/BrickKit/Pictures`.
+    /// Downloads get their white background made transparent; a picture BrickLink doesn't have is remembered as
+    /// missing (`Picture.exists` is false) until it's due for an update.
+    public final class PictureCache: Sendable {
         public static let defaultUpdateInterval: TimeInterval = 120 * 86_400
-        /// Missing pictures are asked for again sooner: BrickLink adds images all the time.
-        static let missingPictureRetryInterval: TimeInterval = 86_400
 
-        /// `Caches/BrickKit/pictures.sqlite`
-        public static var defaultFileURL: URL {
-            URL.cachesDirectory.appending(path: "BrickKit/pictures.sqlite")
+        /// `Caches/BrickKit/Pictures`
+        public static var defaultDirectory: URL {
+            URL.cachesDirectory.appending(path: "BrickKit/Pictures", directoryHint: .isDirectory)
         }
 
-        /// Pictures older than this are downloaded again; 0 never refreshes cached pictures.
-        public var updateInterval: TimeInterval
-        public func setUpdateInterval(_ interval: TimeInterval) { updateInterval = interval }
+        /// Downloads at once.
+        static let concurrentDownloads = 6
 
-        private var memory: MemoryCache<Picture.Key, Picture>
-        private let disk: DiskCache?
-        private let session: URLSession
-        private let fetches = SharedFetches<Picture.Key, Picture>()
-        private let now: @Sendable () -> Date
-        private static let log = Logger(subsystem: "BrickKit", category: "Pictures")
+        private let cache: TieredCache<Picture.Key, Data>
 
         /// - Parameters:
-        ///   - fileURL: The disk cache; `nil` keeps pictures in memory only. A cache that can't be
-        ///     opened is logged and skipped.
-        ///   - memoryLimit: Bytes of encoded image data kept in memory.
-        public init(fileURL: URL? = PictureCache.defaultFileURL,
-                    session: URLSession = .shared,
-                    memoryLimit: Int = 64 << 20,
-                    updateInterval: TimeInterval = PictureCache.defaultUpdateInterval) {
-            self.init(fileURL: fileURL, session: session, memoryLimit: memoryLimit, updateInterval: updateInterval, now: { .now })
+        ///   - directory: Where pictures are stored; `nil` keeps them in memory only.
+        ///   - memoryLimit: Bytes of encoded pictures kept in memory.
+        public convenience init(directory: URL? = PictureCache.defaultDirectory, session: URLSession = .shared,
+                                memoryLimit: Int = 64 << 20, updateInterval: TimeInterval = PictureCache.defaultUpdateInterval) {
+            self.init(directory: directory, memoryLimit: memoryLimit, updateInterval: updateInterval,
+                      fetcher: .single(concurrency: Self.concurrentDownloads) { try await Self.download($0, session: session) })
         }
 
-        init(fileURL: URL?, session: URLSession, memoryLimit: Int, updateInterval: TimeInterval, now: @escaping @Sendable () -> Date) {
-            self.disk = fileURL.flatMap { url in
-                do { return try DiskCache(url: url) } catch {
-                    Self.log.error("Picture disk cache unavailable: \(error)")
-                    return nil
-                }
+        init(directory: URL?, memoryLimit: Int, updateInterval: TimeInterval, fetcher: CacheFetcher<Picture.Key, Data>,
+             now: @escaping @Sendable () -> Date = { .now }) {
+            let storage = directory.map {
+                TieredCache<Picture.Key, Data>.Storage(directory: $0, fileExtension: "png", name: { $0.cacheID },
+                                                       encode: { $0 }, decode: { Picture.isImage($0) ? $0 : nil })
             }
-            self.session = session
-            self.memory = MemoryCache(maxCost: memoryLimit)
-            self.updateInterval = updateInterval
-            self.now = now
+            cache = TieredCache(storage: storage, memoryLimit: memoryLimit, cost: { ($0?.count ?? 0) + 64 },
+                                updateInterval: updateInterval, fetcher: fetcher, now: now)
         }
 
-        /// The cached picture, if any — possibly outdated (see `isUpdateNeeded`). Never downloads.
-        public func cachedPicture(for key: Picture.Key) -> Picture? {
-            if let pic = memory.value(for: key) { return pic }
-            guard let entry = disk?.entry(for: key.cacheID, now: now()) else { return nil }
-            let pic = Picture(key: key, data: entry.data, lastUpdated: entry.updated)
-            remember(pic)
-            return pic
+        /// How old a picture may get before it's downloaded again.
+        public func setUpdateInterval(_ interval: TimeInterval) async { await cache.setUpdateInterval(interval) }
+
+        /// The stored picture, however old. Never downloads.
+        public func cachedPicture(for key: Picture.Key) async -> Picture? {
+            await cache.cached(key).map { Picture(key: key, entry: $0) }
         }
 
-        /// Returns the cached picture while it is current, otherwise downloads it.
-        ///
-        /// Throws when the download fails; show `cachedPicture(for:)` meanwhile to fall back to an outdated one.
+        /// The stored picture while it's current, else a download.
         public func picture(for key: Picture.Key, forceUpdate: Bool = false) async throws -> Picture {
-            if !forceUpdate, let cached = cachedPicture(for: key), !isUpdateNeeded(cached) {
-                return cached
-            }
-            let session = session, now = now
-            let pic = try await fetches.value(for: key) {
-                try await Self.download(key, session: session, now: now())
-            }
-            store(pic)
-            return pic
+            Picture(key: key, entry: try await cache.entry(for: key, forceUpdate: forceUpdate))
         }
 
+        /// The picture of `item` in `color` (default: the item's default color); `nil` for items without a type.
         public func picture(for item: Item, color: Color? = nil, forceUpdate: Bool = false) async throws -> Picture? {
             guard let key = Picture.Key(item: item, color: color) else { return nil }
             return try await picture(for: key, forceUpdate: forceUpdate)
         }
 
-        public func isUpdateNeeded(_ picture: Picture) -> Bool {
-            let interval = picture.exists ? updateInterval : min(updateInterval, Self.missingPictureRetryInterval)
-            return interval > 0 && now().timeIntervalSince(picture.lastUpdated) > interval
+        /// Whether a picture is old enough to download again.
+        public func isUpdateNeeded(_ picture: Picture) async -> Bool {
+            await cache.isStale(.init(value: picture.data, fetched: picture.lastUpdated))
         }
 
-        /// Cancels all downloads; their callers get a `CancellationError`.
-        public func cancelAll() { fetches.cancelAll() }
+        public func cancelAll() async { await cache.cancelAll() }
 
-        public func clearMemoryCache() { memory.removeAll() }
+        public func clearMemoryCache() async { await cache.clearMemory() }
 
-        /// Empties the memory and the disk cache.
-        public func removeAll() {
-            memory.removeAll()
-            disk?.removeAll()
-        }
+        /// Forgets every picture, in memory and on disk.
+        public func removeAll() async { await cache.removeAll() }
 
-        /// Drops the least recently used pictures from disk until they fit into `bytes`.
-        public func trimDiskCache(toBytes bytes: Int) { disk?.trim(toBytes: bytes) }
+        /// Deletes the least recently shown pictures until the rest take at most `bytes`.
+        public func trimDiskCache(toBytes bytes: Int) async { await cache.trimDisk(toBytes: bytes) }
 
-        public var diskCacheSize: Int { disk?.dataSize ?? 0 }
+        /// Bytes the stored pictures take.
+        public var diskCacheSize: Int { get async { await cache.diskSize } }
 
-        private func remember(_ pic: Picture) {
-            memory.insert(pic, for: pic.key, cost: max(pic.data?.count ?? 0, 256))
-        }
-
-        private func store(_ pic: Picture) {
-            remember(pic)
-            disk?.store(.init(data: pic.data, updated: pic.lastUpdated), for: pic.key.cacheID, now: now())
-        }
-
-        static func download(_ key: Picture.Key, session: URLSession, now: Date) async throws -> Picture {
+        /// The PNG for `key`; `nil` when BrickLink has none (404).
+        static func download(_ key: Picture.Key, session: URLSession) async throws -> Data? {
             let (data, response) = try await session.data(from: key.url)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            switch status {
-            case 200:
-                guard Picture.isImage(data) else { throw FetchError.invalidData("not an image (\(key))") }
-                try Task.checkCancellation()
-                let cleared = Picture.removingWhiteBackground(from: data) ?? data
-                return Picture(key: key, data: cleared, lastUpdated: now)
-            case 404:
-                // Remembered, so we don't ask again on every lookup.
-                return Picture(key: key, data: nil, lastUpdated: now)
-            default:
-                throw FetchError.http(status)
-            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            if status == 404 { return nil }
+            guard (200 ..< 300).contains(status) else { throw FetchError.http(status) }
+            guard Picture.isImage(data) else { throw FetchError.invalidData("not an image (\(data.count) bytes)") }
+            return Picture.removingWhiteBackground(from: data) ?? data
         }
+    }
+}
+
+extension BrickLink.Picture {
+    init(key: Key, entry: TieredCache<Key, Data>.Entry) {
+        self.init(key: key, data: entry.value, lastUpdated: entry.fetched)
     }
 }

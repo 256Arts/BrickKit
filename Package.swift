@@ -29,7 +29,7 @@ let package = Package(
         .target(name: "BrickLinkAPI", dependencies: ["BrickCore"]),
         .target(name: "BrickLinkWeb", dependencies: ["BrickCore"]),
         .testTarget(name: "BrickCoreTests", dependencies: ["BrickCore"]),
-        .testTarget(name: "BrickInventoryToolsTests", dependencies: ["BrickInventoryTools"]),
+        .testTarget(name: "BrickInventoryToolsTests", dependencies: ["BrickInventoryTools"], resources: [.copy("Fixtures")]),
         .testTarget(name: "BrickCatalogTests", dependencies: ["BrickCatalog"]),
         .testTarget(name: "BrickLinkAPITests", dependencies: ["BrickLinkAPI"]),
         .testTarget(name: "BrickLinkWebTests", dependencies: ["BrickLinkWeb"]),

@@ -217,15 +217,12 @@ extension BrickLink.Inventory {
     static func take(_ field: StoreField, from source: BrickLink.Lot, into lot: inout BrickLink.Lot) {
         switch field {
         case .item, .color:
-            if source.incomplete != nil || lot.incomplete != nil {
-                // Unresolved references travel together.
-                lot.item = source.item
-                lot.color = source.color
-                lot.incomplete = source.incomplete
-            } else if field == .item {
-                lot.item = source.item
-            } else {
-                lot.color = source.color
+            switch (source.reference, lot.reference) {
+            case let (.resolved(sourceItem, sourceColor), .resolved(item, color)):
+                lot.reference = field == .item ? .resolved(sourceItem, color) : .resolved(item, sourceColor)
+            default:
+                // Unresolved references travel whole.
+                lot.reference = source.reference
             }
         case .condition: lot.condition = source.condition
         case .subCondition: lot.subCondition = source.subCondition
@@ -267,14 +264,14 @@ extension BrickLink.Inventory {
         }
     }
 
-    /// Compares through the columns' own `LotField.differs`; only condition and sub-condition, which share a
+    /// Compares through the columns' own `LotField.hasChanged(from:to:)`; only condition and sub-condition, which share a
     /// column, are told apart here so each can merge on its own.
     static func changedStoreFields(_ a: BrickLink.Lot, _ b: BrickLink.Lot) -> Set<StoreField> {
         Set(StoreField.allCases.filter { field in
             switch field {
             case .condition: a.condition != b.condition
             case .subCondition: a.subCondition != b.subCondition
-            default: field.lotFields.contains { $0.differs(a, from: b) }
+            default: field.lotFields.contains { $0.hasChanged(from: a, to: b) }
             }
         })
     }

@@ -6,11 +6,11 @@ import Testing
 private func lot(_ id: String, name: String, color: String = "Blue", quantity: Int = 1, price: Double = 0,
                  condition: BrickLink.Condition = .new, status: BrickLink.Status = .include) -> BrickLink.Lot {
     var lot = BrickLink.Lot()
-    var incomplete = BrickLink.Incomplete()
+    var incomplete = BrickLink.RawReference()
     incomplete.itemID = id
     incomplete.itemName = name
     incomplete.colorName = color
-    lot.incomplete = incomplete
+    lot.reference = .unresolved(incomplete)
     lot.quantity = quantity
     lot.price = price
     lot.condition = condition
@@ -68,48 +68,48 @@ private func ids(_ query: String) -> [String] {
 @Suite struct FilterParserTests {
     typealias Filter = BrickLink.Filter
 
-    @Test func plainWordsAreJoinedWithAnd() {
-        #expect(Filter.parse("brick") == [Filter(expression: "brick")])
-        #expect(Filter.parse("brick blue") == [Filter(expression: "brick"), Filter(expression: "blue")])
+    @Test func plainWordsAllHaveToMatch() {
+        #expect(Filter.parse("brick") == [Filter(value: "brick")])
+        #expect(Filter.parse("brick blue") == [Filter(value: "brick"), Filter(value: "blue")])
+        #expect(Filter.parse(#""2 x  4" -red"#) == [Filter(value: "2 x 4"), Filter(value: "red", isExcluded: true)])
         #expect(ids("brick") == ["3001", "3003"])
         #expect(ids("brick blue") == ["3001"])
+        #expect(ids(#""brick 2 x 2""#) == ["3003"])
+        #expect(ids("brick -red") == ["3001"])
     }
 
-    @Test func naturalLanguage() {
-        #expect(Filter.parse("color is blue or quantity less than 5") == [
-            Filter(field: .color, comparison: .is, expression: "blue", combination: .or),
-            Filter(field: .quantity, comparison: .less, expression: "5"),
+    @Test func fieldsAndRelations() {
+        #expect(Filter.parse("color:blue") == [Filter(field: .color, value: "blue")])
+        #expect(Filter.parse("color: blue") == [Filter(field: .color, value: "blue")])
+        #expect(Filter.parse(#"Color="Light Gray""#) == [Filter(field: .color, relation: .equals, value: "Light Gray")])
+        #expect(Filter.parse("qty>=5 price<1") == [
+            Filter(field: .quantity, relation: .greaterOrEqual, value: "5"),
+            Filter(field: .price, relation: .less, value: "1"),
         ])
-        // Multi-word field names and comparisons need no quotes.
-        #expect(Filter.parse("item id does not start with 30") == [
-            Filter(field: .itemID, comparison: .doesNotStartWith, expression: "30"),
+        #expect(Filter.parse("tier1price≤2 itemid:30") == [
+            Filter(field: .tierP1, relation: .lessOrEqual, value: "2"), Filter(field: .itemID, value: "30"),
         ])
-        #expect(Filter.parse(#""Item ID" ^ "30""#) == [Filter(field: .itemID, comparison: .startsWith, expression: "30")])
+        #expect(Filter.parse("-status:exclude") == [Filter(field: .status, value: "exclude", isExcluded: true)])
     }
 
-    @Test func shorthand() {
-        #expect(Filter.parse("color:blue") == [Filter(field: .color, expression: "blue")])
-        #expect(Filter.parse("color: blue") == [Filter(field: .color, expression: "blue")])
-        #expect(Filter.parse("qty>=5") == [Filter(field: .quantity, comparison: .greaterEqual, expression: "5")])
-        #expect(Filter.parse("quantity >5") == [Filter(field: .quantity, comparison: .greater, expression: "5")])
-        #expect(Filter.parse("itemid:3001 || price<1") == [
-            Filter(field: .itemID, expression: "3001", combination: .or),
-            Filter(field: .price, comparison: .less, expression: "1"),
-        ])
-    }
-
-    @Test func incompleteTermsDontFilter() {
+    @Test func unknownFieldsAndUnfinishedTermsStayText() {
+        #expect(Filter.parse("box:3 10:30") == [Filter(value: "box:3"), Filter(value: "10:30")])
         #expect(Filter.parse("").isEmpty)
-        #expect(Filter.parse("color").isEmpty)
-        #expect(Filter.parse("color is").isEmpty)
+        #expect(Filter.parse("color") == [Filter(value: "color")])
         #expect(Filter.parse("color:").isEmpty)
-        #expect(Filter.parse(#"remarks is """#) == [Filter(field: .remarks, comparison: .is, expression: "")])
+        #expect(Filter.parse("color: ").isEmpty)
+        #expect(Filter.parse(#"remarks:"""#) == [Filter(field: .remarks, value: "")])
+        #expect(Filter.parse(#"- -- """#) == [Filter(value: "-"), Filter(value: "--")])
     }
 
-    @Test func labels() {
-        #expect(Filter(field: .color, comparison: .is, expression: "Light Gray").label == #"Color is "Light Gray""#)
-        #expect(Filter(field: .quantity, comparison: .greaterEqual, expression: "5").label == "Quantity >= 5")
-        #expect(Filter(expression: "brick").label == "brick")
+    @Test func labelsAndQueryText() {
+        #expect(Filter(field: .color, relation: .equals, value: "Light Gray").label == "Color is Light Gray")
+        #expect(Filter(field: .quantity, relation: .greaterOrEqual, value: "5").label == "Quantity ≥ 5")
+        #expect(Filter(field: .color, value: "red", isExcluded: true).label == "Not Color: red")
+        #expect(Filter(value: "brick").label == "brick")
+        let filters = [Filter(field: .color, relation: .equals, value: "Light Gray"), Filter(value: "2 x 4", isExcluded: true),
+                       Filter(field: .remarks, value: ""), Filter(field: .tierP2, relation: .greater, value: "0.5")]
+        #expect(Filter.parse(filters.map(\.queryText).joined(separator: " ")) == filters)
     }
 
     @Test func fieldSuggestions() {
@@ -117,54 +117,63 @@ private func ids(_ query: String) -> [String] {
         #expect(Filter.fieldSuggestions(for: "tier").count == 6)
         #expect(Filter.fieldSuggestions(for: "tier 1") == [.tierQ1, .tierP1])
         #expect(Filter.fieldSuggestions(for: "").isEmpty)
+        let name = Filter.shorthandName(.itemID)
+        #expect(Filter.fieldSuggestions(for: name).first { Filter.shorthandName($0) == name } == .itemID)
     }
 }
 
 @Suite struct FilterMatchingTests {
     @Test func numbers() {
-        #expect(ids("quantity > 3") == ["3001", "3003"])
+        #expect(ids("quantity>3") == ["3001", "3003"])
         #expect(ids("qty=0") == ["3023"])
-        #expect(ids("price <= 0.25") == ["3001", "3003"])
-        // Integer fields don't compare against fractions.
-        #expect(ids("quantity < 2.5").isEmpty)
+        #expect(ids("qty:0") == ["3023"])
+        #expect(ids("price<=0.25") == ["3001", "3003"])
+        #expect(ids("quantity<2.5") == ["3023", "973pb001"])
+        #expect(ids("-qty<2") == ["3001", "3003"])
+        #expect(ids("qty>many").isEmpty)
     }
 
-    @Test func enumerations() {
-        #expect(ids("condition is used") == ["3003"])
-        #expect(ids("status is extra") == ["3023"])
-        #expect(ids("status:exclude") == ["973pb001"])
-        #expect(ids("status is not include") == ["3023", "973pb001"])
+    @Test func choicesMatchByName() {
+        #expect(ids("condition:used") == ["3003"])
+        #expect(ids("status=extra") == ["3023"])
+        #expect(ids("status:ex") == ["3023", "973pb001"])
+        #expect(ids("-status:include") == ["3023", "973pb001"])
+        #expect(ids("status=ex").isEmpty)
     }
 
-    @Test func textComparisons() {
-        #expect(ids("color ^ light") == ["3023"])
-        #expect(ids("description $ 2") == ["3003", "3023"])
-        #expect(ids("color !~ blu") == ["3003", "973pb001"])
-        #expect(ids("color is red") == ["3003"])
-    }
-
-    @Test func wildcardsMatchTheWholeText() {
-        #expect(ids("id:973*") == ["973pb001"])
-        #expect(ids("id:30?3") == ["3003", "3023"])
-        #expect(ids("id:30[!0]3") == ["3023"])
-        #expect(ids("id:97*1") == ["973pb001"])
-        #expect(ids("id:97*0").isEmpty)
+    @Test func text() {
+        #expect(ids("color:light") == ["3023"])
+        #expect(ids("color:gray") == ["3023"])
+        #expect(ids("-color:blu") == ["3003", "973pb001"])
+        #expect(ids("color=red") == ["3003"])
+        #expect(ids("color=re").isEmpty)
+        #expect(ids("id:973") == ["973pb001"])
+        #expect(ids("id=3003") == ["3003"])
+        #expect(ids(#"remarks="""#).count == 4)
+        #expect(ids("name:plate") == ["3023"])
     }
 
     @Test func plainTextSearchesNameIDColorAndNotes() {
         #expect(ids("3003") == ["3003"])
         #expect(ids("gray") == ["3023"])
-        // Quantities, prices and statuses only match with a field (or "any:").
+        // Quantities, prices and statuses only match with a field.
         #expect(ids("10").isEmpty)
         #expect(ids("exclude").isEmpty)
-        #expect(ids("any:exclude") == ["973pb001"])
-        #expect(BrickLink.Filter.parse("any:10") == [BrickLink.Filter(matchesAnyField: true, expression: "10")])
-        #expect(BrickLink.Filter.parse("any:10")[0].label == "Any contains 10")
     }
 
-    @Test func combinationsEvaluateLeftToRight() {
-        #expect(ids("color:red or color:white") == ["3003", "973pb001"])
-        #expect(ids("brick and color:red or color:white") == ["3003", "973pb001"])
+    @Test func dates() throws {
+        var dated = inventory
+        let calendar = Calendar.current
+        dated.lots[0].dateAdded = calendar.date(from: DateComponents(year: 2025, month: 6, day: 15, hour: 12))
+        dated.lots[1].dateAdded = calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 9))
+        func ids(_ query: String) -> [String] { dated.rows(matching: BrickLink.Filter.parse(query)).map(\.lot.itemID) }
+        #expect(ids("added:2026") == ["3003"])
+        #expect(ids("added:2025-06-15") == ["3001"])
+        #expect(ids("added<2026-12") == ["3001"])
+        #expect(ids("added<=2026-12") == ["3001", "3003"])
+        #expect(ids("added>2025") == ["3003"])
+        #expect(ids("added>=2025-06") == ["3001", "3003"])
+        #expect(ids("added:soon").isEmpty)
     }
 }
 
@@ -174,7 +183,10 @@ private func ids(_ query: String) -> [String] {
         #expect(rows.sorted(using: BrickLink.LotComparator(.quantity)).map(\.lot.itemID) == ["3023", "973pb001", "3003", "3001"])
         #expect(rows.sorted(using: BrickLink.LotComparator(.itemID, order: .reverse)).map(\.lot.itemID)
             == ["3023", "3003", "3001", "973pb001"])
-        #expect(rows.sorted(using: BrickLink.LotComparator(.status)).map(\.lot.status) == [.include, .include, .extra, .exclude])
+        #expect(rows.sorted(using: BrickLink.LotComparator(.status)).map(\.lot.status) == [.include, .include, .exclude, .extra])
+        #expect(rows.sorted(using: BrickLink.LotComparator(.color)).map(\.lot.itemID) == ["3001", "3023", "3003", "973pb001"])
+        // Ties keep inventory order.
+        #expect(rows.sorted(using: BrickLink.LotComparator(.condition)).map(\.lot.itemID) == ["3001", "3023", "973pb001", "3003"])
         #expect(rows.map(\.index) == [0, 1, 2, 3])
     }
 
@@ -198,8 +210,8 @@ private func ids(_ query: String) -> [String] {
         #expect(stats.lots == 3)
         #expect(stats.items == 14)
         #expect(abs(stats.value - 2.9) < 0.0001)
-        #expect(stats.isWeightMissing)
-        #expect(stats.incomplete == 3)
-        #expect(BrickLink.Inventory.Statistics(lots: inventory.lots, ignoreExcluded: false).lots == 4)
+        #expect(stats.lotsWithoutWeight == 3 && stats.weight == 0)
+        #expect(stats.incompleteLots == 3)
+        #expect(BrickLink.Inventory.Statistics(lots: inventory.lots, includesExcluded: true).lots == 4)
     }
 }

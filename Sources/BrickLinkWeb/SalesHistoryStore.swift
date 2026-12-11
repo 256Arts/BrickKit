@@ -38,7 +38,7 @@ public final class SalesHistoryStore {
     }
 
     /// The cached history while it's under a day old, else a fresh one. Prices are converted to USD with `rates`.
-    public func history(for key: BrickLink.PriceGuide.Key, rates: ExchangeRates) async throws -> SalesHistory {
+    public func history(for key: BrickLink.PriceGuide.Key, rates: ExchangeRateStore) async throws -> SalesHistory {
         if let cached = cached(for: key), Date.now.timeIntervalSince(cached.fetched) < Self.maxAge { return cached }
         let id = Self.cacheID(key)
         let task = fetches[id] ?? Task { try await fetch(key, rates: rates) }
@@ -72,9 +72,9 @@ public final class SalesHistoryStore {
     return text.includes("Last 6 Months Sales") || text.includes("No Item(s) were found") ? [] : null;
     """
 
-    private func fetch(_ key: BrickLink.PriceGuide.Key, rates: ExchangeRates) async throws -> SalesHistory {
+    private func fetch(_ key: BrickLink.PriceGuide.Key, rates: ExchangeRateStore) async throws -> SalesHistory {
         if let columns = try await page.evaluate(Self.pageURL(for: key), script: Self.script) as? [String] {
-            return try SalesHistory.parse(columns: columns, fetched: .now) { rates.rate(for: $0) }
+            return try SalesHistory.parse(columns: columns, fetched: .now) { rates.rate(from: "USD", to: $0) }
         }
         Self.log.error("No sales on BrickLink's price guide page for \(key.description)")
         return SalesHistory(fetched: .now)

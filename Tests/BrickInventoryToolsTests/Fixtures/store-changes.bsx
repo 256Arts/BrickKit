@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BrickStoreXML>
+ <Inventory Currency="USD">
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>5</Qty>
+   <Have>2</Have>
+   <Price>1.000</Price>
+   <Condition>U</Condition>
+   <SubCondition>C</SubCondition>
+   <Bulk>3</Bulk>
+   <Sale>5</Sale>
+   <Cost>2.000</Cost>
+   <Reserved>bob</Reserved>
+   <LotID>1</LotID>
+   <TQ1>2</TQ1>
+   <TP1>0.500</TP1>
+   <Retain/>
+   <Stockroom>A</Stockroom>
+   <TotalWeight>7.5000</TotalWeight>
+   <MarkerText>m</MarkerText>
+   <DifferenceBaseValues Have="0" Condition="N" SubCondition="N" Bulk="1" Sale="0" Cost="0.000" Reserved="" TQ1="0" TP1="0.000" Retain="N" Stockroom="N" TotalWeight="11.6000"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>11</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Black</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>0</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>2</LotID>
+   <DifferenceBaseValues ColorID="5" Qty="5"/>
+  </Item>
+  <Item>
+   <ItemID>zzz</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>3</ColorID>
+   <ItemName></ItemName>
+   <ItemTypeName></ItemTypeName>
+   <ColorName></ColorName>
+   <CategoryID>4294967295</CategoryID>
+   <CategoryName></CategoryName>
+   <Status>I</Status>
+   <Qty>4</Qty>
+   <Price>2.000</Price>
+   <Condition>N</Condition>
+   <LotID>3</LotID>
+   <DifferenceBaseValues Qty="9" Price="0.000"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>0</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>4</LotID>
+   <DifferenceBaseValues Qty="5" Comments="c"/>
+  </Item>
+ </Inventory>
+ <GuiState Application="BrickStore" Version="2"/>
+</BrickStoreXML>

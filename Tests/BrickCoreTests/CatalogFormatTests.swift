@@ -121,4 +121,61 @@ func makeSampleWriter() throws -> CatalogWriter {
         #expect(index.search(.init(text: "300126"))?.pccColorIndexes == [0: 2])
         #expect(index.search(.init(requiresInventory: true))?.items.map(\.id) == ["6020-1"])
     }
+
+    @Test func searchTextTerms() throws {
+        let index = BrickLink.CatalogIndex(catalog: try sample())
+        func ids(_ text: String, order: BrickLink.ItemOrder = .id) -> [String]? {
+            index.search(.init(text: text, order: order))?.items.map(\.id)
+        }
+        #expect(ids("") == ["3001", "3020", "6020-1"])
+        #expect(ids("x 4 -plate") == ["3001"])
+        #expect(ids(#""2 x 4""#) == ["3001", "3020"])
+        #expect(ids(#""x 2""#) == [])
+        #expect(ids("3001old") == ["3001"])  // alternate ids
+        #expect(ids("rick") == [])          // words match from their start
+        #expect(ids("id:30") == ["3001", "3020"])
+        #expect(ids("id=3020") == ["3020"])
+        #expect(ids("name:30") == [])
+        #expect(ids("year:1993") == ["6020-1"])
+        #expect(ids("year:1970-1980") == ["3001"])
+        #expect(ids("year>=1980") == ["6020-1"])
+        #expect(ids("-year:1993") == ["3001", "3020"])
+        #expect(ids("year:soon") == ["3001", "3020", "6020-1"])
+        #expect(ids("", order: .yearReleased) == ["3001", "6020-1", "3020"])
+        #expect(ids("", order: .name) == ["3001", "6020-1", "3020"])
+        // An exact id comes first; so does an item a part color code finds.
+        #expect(ids("3020 -magic", order: .name) == ["3020"])
+        #expect(ids("magic") == ["6020-1"])
+        let code = try #require(index.search(.init(text: "300121 brick")))
+        #expect(code.items.map(\.id) == ["3001"] && code.pccColorIndexes == [0: 1])
+        #expect(index.partColorCode(300126)?.color.id == 11 && index.partColorCode(1) == nil)
+    }
+
+    @Test func searchFilters() throws {
+        let c = try sample()
+        let index = BrickLink.CatalogIndex(catalog: c)
+        func ids(_ query: BrickLink.ItemQuery) -> [String]? { index.search(query)?.items.map(\.id) }
+        #expect(ids(.init(itemTypeIndex: 1)) == ["6020-1"])
+        #expect(ids(.init(categoryIndex: 0)) == ["3001", "3020", "6020-1"])
+        #expect(ids(.init(colorIndex: 1)) == ["3001"])
+        #expect(ids(.init(colorIndex: 2)) == ["3001", "3020"])
+        #expect(ids(.init(colorIndex: 0)) == ["6020-1"]) // (Not Applicable): items without colors
+        #expect(ids(.init(minYear: 1980)) == ["6020-1"])
+        #expect(ids(.init(maxYear: 1980)) == ["3001"])
+    }
+
+    @Test func colorsForPickersAndLots() throws {
+        let c = try sample()
+        #expect(c.colors.sorted(by: .name).map(\.id) == [0, 11, 5])
+        #expect(c.colors.sorted(by: .popularity).first?.id == 5)
+        #expect(c.colors.sorted(by: .hue).map(\.id) == [5, 11, 0])
+        #expect(c.color(id: 11)?.hsv.hue == -1 && c.color(id: 0)?.hsv.hue == -1)
+        let red = try #require(c.color(id: 5)?.hsv)
+        #expect(abs(red.hue - 5.3125) < 0.001 && abs(red.value - 201.0 / 255) < 0.001)
+        let brick = try #require(c.item(typeID: "P", id: "3001")), set = try #require(c.item(typeID: "S", id: "6020-1"))
+        #expect(brick.lotColor(preferring: c.color(id: 11))?.id == 11)
+        #expect(brick.lotColor(preferring: nil)?.id == 5)
+        #expect(brick.lotColor(preferring: c.color(id: 0))?.id == 5)
+        #expect(set.lotColor(preferring: c.color(id: 5))?.id == 0)
+    }
 }

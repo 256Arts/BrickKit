@@ -1,5 +1,5 @@
 import BrickCore
-import BrickInventoryTools
+@testable import BrickInventoryTools
 import Foundation
 import Testing
 
@@ -20,11 +20,13 @@ import Testing
                                hasColors: colors, hasWeight: true, hasSubConditions: false, categoryIndexes: [0])
         }
         // Item types: 0 I, 1 M, 2 O, 3 P, 4 S. Items must be appended sorted by (type, id).
-        w.itemTypes = [type("I", colors: false, inventories: false), type("M", colors: false, inventories: true),
+        w.itemTypes = [type("I", colors: false, inventories: true), type("M", colors: false, inventories: true),
                        type("O", colors: false, inventories: false), type("P", colors: true, inventories: true),
                        type("S", colors: false, inventories: true)]
         // Indexes: 0 I100-1, 1 Mfig001, 2 O100-1, 3 P3001, 4 P3626, 5 P973, 6 P973asm, 7 S100-1, 8 Ssub-1
-        try! w.append(BrickLink.CatalogItem(id: "100-1", name: "Instructions", itemTypeIndex: 0, categoryIndexes: [0]))
+        // Instructions with an inventory (a bonus brick), so they can be parted out themselves.
+        try! w.append(BrickLink.CatalogItem(id: "100-1", name: "Instructions", itemTypeIndex: 0, categoryIndexes: [0],
+                                            consistsOf: [.init(quantity: 1, itemIndex: 3, colorIndex: 1)]))
         try! w.append(BrickLink.CatalogItem(id: "fig001", name: "Figure", itemTypeIndex: 1, categoryIndexes: [0],
                                             consistsOf: [.init(quantity: 1, itemIndex: 4, colorIndex: 1),
                                                          .init(quantity: 1, itemIndex: 5, colorIndex: 2)]))
@@ -75,22 +77,35 @@ import Testing
         #expect(lots.filter { $0.status != .extra }.allSatisfy { $0.status == .include })
     }
 
-    @Test func extrasCanBeIncludedOrDropped() {
-        #expect(summary(set.partOut(options: .init(extraParts: .include))) == ["3001/5×5", "fig001/0×1", "sub-1/0×2"])
-        #expect(summary(set.partOut(options: .init(extraParts: .exclude))) == ["3001/5×4", "fig001/0×1", "sub-1/0×2"])
-        #expect(summary(set.partOut(options: .init(extraParts: .include, mergesEqualLots: false)))
-            == ["3001/5×4", "3001/5×1", "fig001/0×1", "sub-1/0×2"])
+    @Test func extrasCanBeCountedOrLeftOut() {
+        // Counted extras share the regular parts' match key, so they land in the same lot.
+        #expect(summary(set.partOut(options: .init(extraStatus: .include))) == ["3001/5×5", "fig001/0×1", "sub-1/0×2"])
+        #expect(summary(set.partOut(options: .init(inclusions: []))) == ["3001/5×4", "fig001/0×1", "sub-1/0×2"])
     }
 
     @Test func breaksOpenNestedItemsAndAddsCompanions() {
-        let options = BrickLink.PartOutOptions(condition: .used, extraParts: .exclude,
-                                               inclusions: [.minifigures, .subsets, .counterparts, .alternates, .instructions, .box],
-                                               status: .exclude)
+        let options = BrickLink.PartOutOptions(condition: .used, status: .exclude,
+                                               inclusions: [.minifigures, .subsets, .counterparts, .alternates, .instructions, .box])
         let lots = set.partOut(options: options)
         #expect(summary(lots) == ["3001/5×8", "3626/11×1c", "3001/11×2a", "3626/5×1", "973/11×1", "100-1/0×1", "100-1/0×1"])
         #expect(lots.map(\.itemTypeID) == ["P", "P", "P", "P", "P", "I", "O"])
-        #expect(lots.allSatisfy { $0.condition == .used && $0.status == .exclude })
+        #expect(lots.allSatisfy { $0.condition == .used && $0.status == .exclude && !$0.isIncomplete })
         #expect(lots[2].alternateID == 1)
+    }
+
+    @Test func companionsNeverIncludeTheItemItself() {
+        let instructions = Self.catalog.item(typeID: "I", id: "100-1")!
+        #expect(instructions.partOutInclusions == [.box])
+        let lots = instructions.partOut(options: .init(inclusions: [.instructions, .box]))
+        #expect(summary(lots) == ["3001/5×1", "100-1/0×1"])
+        #expect(lots.map(\.itemTypeID) == ["P", "O"])
+    }
+
+    @Test func walkCountsPerMatchKey() {
+        let tally = set.parts(options: .init(quantity: 2, inclusions: [.extras, .subsets]))
+        #expect(tally.map(\.count) == [16, 2, 2])
+        #expect(tally.keys.map(\.status) == [.include, .extra, .include])
+        #expect(tally.keys.map(\.itemID) == ["3001", "3001", "fig001"])
     }
 
     @Test func colorlessComponentsTakeTheParentColor() {

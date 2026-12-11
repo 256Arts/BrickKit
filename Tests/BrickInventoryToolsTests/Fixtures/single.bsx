@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BrickStoreXML>
+ <Inventory Currency="USD">
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>1</Qty>
+   <Price>100000000.000</Price>
+   <Condition>N</Condition>
+   <TQ2>5</TQ2>
+   <TP2>1.000</TP2>
+   <TotalWeight>0.0000</TotalWeight>
+   <DateAdded>1970-01-01T00:00:00Z</DateAdded>
+  </Item>
+ </Inventory>
+ <GuiState Application="BrickStore" Version="2"/>
+</BrickStoreXML>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BrickStoreXML>
+ <Inventory Currency="USD">
+  <Item>
+   <ItemID>6020-1</ItemID>
+   <ItemTypeID>S</ItemTypeID>
+   <ColorID>0</ColorID>
+   <ItemName>Magic Shop</ItemName>
+   <ItemTypeName>Set</ItemTypeName>
+   <ColorName>(Not Applicable)</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>E</Status>
+   <Qty>1</Qty>
+   <Price>1234.500</Price>
+   <Condition>U</Condition>
+   <SubCondition>I</SubCondition>
+   <Cost>0.001</Cost>
+  </Item>
+ </Inventory>
+ <GuiState Application="BrickStore" Version="2"/>
+</BrickStoreXML>

@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BrickStoreXML>
+ <Inventory Currency="USD">
+  <Item>
+   <ItemID>6020-1</ItemID>
+   <ItemTypeID>S</ItemTypeID>
+   <ColorID>0</ColorID>
+   <ItemName>Magic Shop</ItemName>
+   <ItemTypeName>Set</ItemTypeName>
+   <ColorName>(Not Applicable)</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>5</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>1</LotID>
+   <DifferenceBaseValues ItemID="3001" ItemTypeID="P" ColorID="5"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>0</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName></ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>5</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>1</LotID>
+   <DifferenceBaseValues ColorID="5"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>X</Status>
+   <Qty>5</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>1</LotID>
+   <MarkerText>x</MarkerText>
+   <MarkerColor>#010203</MarkerColor>
+   <DifferenceBaseValues Status="I"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>5</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>9</LotID>
+   <DateAdded>2025-06-15T15:06:40Z</DateAdded>
+   <DateLastSold>2025-06-15T15:06:40Z</DateLastSold>
+   <DifferenceBaseValues LotID="1"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>5</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <Reserved>z</Reserved>
+   <LotID>1</LotID>
+   <DifferenceBaseValues Reserved=""/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>5</Qty>
+   <Have>4</Have>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>1</LotID>
+   <DifferenceBaseValues Have="0"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>5</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>1</LotID>
+   <TQ1>3</TQ1>
+   <DifferenceBaseValues TQ1="0"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>5</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>1</LotID>
+   <TotalWeight>10.0000</TotalWeight>
+   <DifferenceBaseValues TotalWeight="11.6000"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>0</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>1</LotID>
+   <TotalWeight>0.0000</TotalWeight>
+   <DifferenceBaseValues Qty="5" TotalWeight="11.6000"/>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>5</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>1</LotID>
+   <MarkerColor>#010203</MarkerColor>
+  </Item>
+  <Item>
+   <ItemID>nope</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName></ItemName>
+   <ItemTypeName></ItemTypeName>
+   <ColorName></ColorName>
+   <CategoryID>4294967295</CategoryID>
+   <CategoryName></CategoryName>
+   <Status>I</Status>
+   <Qty>5</Qty>
+   <Price>1.000</Price>
+   <Condition>N</Condition>
+   <LotID>1</LotID>
+   <DifferenceBaseValues ItemID="3001"/>
+  </Item>
+ </Inventory>
+ <GuiState Application="BrickStore" Version="2"/>
+</BrickStoreXML>

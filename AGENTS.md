@@ -18,27 +18,46 @@ planned all-in-one App Store app, and Brick Deals. Verify: `swift test`, and
 - **BrickCore**: `Catalog` reads BKCT ([Catalog.md](Catalog.md)) in place from an mmap: `Item` is a handle (catalog + index)
   over a 24-byte record; colors/categories/types/changelogs decode eagerly. Release load ~10 ms, +3 MB for 212k items.
   `CatalogWriter` builds files (items appended sorted). `CatalogStore` (@Observable) loads + updates via a `CatalogSource`;
-  `ConditionalDownload` does ETag/Last-Modified revalidation + atomic validated swaps. `PriceGuideCache` batches up to the
-  provider's `maxBatchSize`, one VAT type per batch; `FetchError.noProvider` without one. Caches live in `Caches/BrickKit`.
-  `PictureCache` / `PriceGuideCache` actors: memory LRU → SQLite `DiskCache` → network. Keys are `(type, id, color[, vat])`
-  values, not catalog indexes, so caches survive catalog swaps. `SharedFetches` dedups concurrent loads; a cancelled caller
+  `ConditionalDownload` does ETag/Last-Modified revalidation + atomic validated swaps. Caches: `TieredCache` (internal) = `MemoryCache` LRU → `DiskStore`
+  (one file per entry in `Caches/BrickKit/<Pictures|PriceGuides>/`, SHA-256 key name, mod date = fetched, empty file =
+  remembered miss, access date → LRU `trim`) → `CacheFetcher` via `BatchQueue` (batches fill while earlier ones are in
+  flight, one partition per batch, urgent requests jump the queue; no timers). `PictureCache`/`PriceGuideCache` are thin
+  wrappers (PNG / JSON files); price guides batch up to the provider's `maxBatchSize`, partitioned by VAT type,
+  `FetchError.noProvider` without one, `nil` when the provider has none. Keys are `(type, id, color[, vat])` values, not
+  catalog indexes, so caches survive catalog swaps. `SharedFetches` dedups concurrent loads; a cancelled caller
   detaches, the fetch is cancelled when nobody waits. Downloaded pictures get their border-connected white made transparent
-  (`BackgroundRemoval.swift`); interior white (white parts) stays opaque.
+  (`BackgroundRemoval.swift`); interior white (white parts) stays opaque. `SearchQuery` tokenizes every search field (each
+  domain resolves its own field names); `CatalogIndex` scans folded item text (`id:`/`name:`/`year:` fields, part color codes).
 - **BrickInventoryTools**: `Lot`, `Inventory`, `InventoryEdit` (one operation layer for UI, intents, MCP), `Filter`,
-  `LotMerge`, part-out, `PricingStrategy`, `StoreSync`, `.bsx`/BrickLink XML/CSV, `XMLReader`/`XMLWriter`.
+  match-and-combine engine, part-out, `PricingStrategy`, `StoreSync`, `.bsx`/BrickLink XML/CSV, `XMLReader`/`XMLWriter`.
   - `BrickLink.Lot` (value type, `id` = session identity) + `Inventory` (lots, currency, difference base keyed by lot id).
-    Unresolved items/colors keep their raw refs in `Lot.incomplete`; `Catalog.resolve` resolves them (changelog-aware).
-  - `.bsx` and BrickLink XML writers match the established `.bsx`/BrickLink output byte for byte (fixture tests live in BrickStoreKit).
+    `Lot.reference` is `.resolved(Item, ColorChoice)` or `.unresolved(RawReference)` (raw ids/names kept for round trips);
+    `ColorChoice` = `.any` (wanted/Build lots; written as an omitted `COLOR`) or `.color`, colorless items use color 0.
+    `Catalog.resolve(_:asOf:allowsAnyColor:)` (BrickCore, changelog-aware) turns raw into a `Reference`. Tiers are `TierPrices`
+    (always three); setters clamp (sale 0...99, bulk ≥ 1, money finite ≥ 0).
+  - Files: one field table per format, read and written by walking it — `BSXField.all` (`BSXFormat.swift`), `BrickLinkXMLField.all`
+    (`BrickLinkXMLFormat.swift`, per-document membership), `CSV.Column` (`CSVFormat.swift`, `.field(LotField)` + header synonyms,
+    values via `LotField` setters; element ids via BrickCore `PartColorCodes`, shared with `CatalogIndex`); shared `LotDraft`/`FieldText` in `FileFields.swift`. `.bsx` output is byte-identical to the
+    established format (element order, omitted defaults, `%.3f`/`%.4f`; `Fixtures/*.bsx`). BrickLink XML follows BrickLink's
+    upload docs in table order; mass update = `Row.isChanged` columns, signed `QTY`, `<DELETE>Y</DELETE>` for removed/sold-out lots.
   - Table model: `LotField` (titles, sort, filter text, setters), `Inventory.Row` (lot + index + base),
-    `LotComparator`, `Statistics` (incl. `Lot.errorFields` from `ListingRule.all` / `Row.differenceFields`, per-cell `Row.isChanged(_:)` + `baseRow`). `Filter.parse`: `field:value`/`qty>5` shorthand, unquoted multi-word tokens, implicit `and`.
+    `LotComparator` (ties keep inventory order both ways), `Statistics` (sums of column values; lots without weight, needing
+    attention, changed, incomplete), `Lot.listingProblems` (`ListingProblem` → `errorFields`, `Row.attention`),
+    `LotField.storeFields`/`trackedFields` + `hasChanged(from:to:)` (money in millionths) → `Row.differenceFields`, `isChanged(_:)`, `baseRow`. `Filter` = BrickCore `SearchQuery.Term<LotField>`: words, `"phrases"`, `-exclusion`, `field:value`/`field=value`/`qty>5`, all `and`; enum choices list/sort in declaration order, ties keep inventory order.
   - Purpose: `Inventory.recordedPurpose` (`Purpose` attribute on `<Inventory>`) else `inferredPurpose` (lot ids → Store,
     else Collection). New inventories = Collection; `XMLImport.purpose` (store/lot ids → Store, wanted fields → Build, order →
     Purchase); `saveToLibrary` records it; `Workspace.purpose(for:)` for BrickLink sources (received orders → Store).
     `Lot.have` (`<Have>`, wanted-list `QTYFILLED`) isn't a store change but counts for `hasChanges`. Both are ignored by other `.bsx` readers.
-  - Edits: `BrickLink.InventoryEdit` (enum) is the one operation layer for the app,
-    App Intents and MCP. `Inventory.apply(_:)` is pure; `InventoryDocument.apply(_:)` wraps it in one snapshot undo step (none if
-    nothing changed; throws before changing anything). Async helpers fetch price guides / `ExchangeRates` (ECB + FloatRates) first (they live in BrickStoreKit's `InventoryDocument+Edits`).
-    Merging (`LotMerge.swift`: `MergeRule.table` per field; quantities are summed by the edit, not the policy), part-out (`Item.partOut`) and `CSVImport` live alongside.
+  - Edits: `BrickLink.InventoryEdit` (Codable enum) is the one operation layer for the app, App Intents and MCP: generic
+    `modify(field:operation:lots:)` (set/add/scale/percent/divideExactly/round/relative; limits on
+    `LotField.numberLimits`, checked for every lot first), `assign` (per-lot numbers), `editText`, `set([LotValue])`, `replace([Lot])`,
+    `group` (atomic). Decode with `userInfo[.brickLinkCatalog]` to resolve items/colors; lots encode only non-default fields.
+    `Inventory.apply(_:)` is pure; `InventoryDocument.apply(_:)` wraps it in one snapshot undo step (none if nothing changed; throws before changing anything). Async helpers fetch price guides / `ExchangeRateStore` first (they live in BrickStoreKit's `InventoryDocument+Edits`).
+    Combining: one `Lot.MatchKey` (type/item id, color or any, condition, sub-condition, status, set role) drives consolidate,
+    add-with-consolidation, copyFields, subtract and part-out (`LotMatching.swift`, ordered counts in `Tally`). `MergePolicy`
+    = per-field `MergeMode`; a field's modes follow from its `MergeKind`, derived from the stored value's type. Quantities/have
+    are added by the edit layer (`InventoryCombine.swift`), never the policy. Part-out: `partOut(color:options:)` walks the catalog
+    into an internal `Tally`; `PartOutOptions.inclusions` (`.extras`, …) picks what's added, `extraStatus` the extras' status. Tags/locations in `LotTags.swift`.
 - **BrickCatalog**: `PublishedCatalogSource` (`catalog-v2.bkct.xz`). The pipeline that builds our catalog doesn't exist yet.
 - **BrickLinkAPI**: `BrickLinkAPIClient` (actor) signs with `OAuth1` (one-legged, member's 4 tokens; 5,000 calls/day).
   Price guide naming trap: here `unit_quantity` = lots, `total_quantity` = items (the affiliate API is the reverse).
@@ -49,4 +68,9 @@ planned all-in-one App Store app, and Brick Deals. Verify: `swift test`, and
 
 ## Provenance
 
-Clean-room audit done: every file is independently written, so the package is MIT.
+Clean-room rewrite done 2026-12-10: every file flagged by the Dec 2026 audit (code translated from GPL BrickStore) was
+deleted and rewritten from behaviour/spec, and an independent re-audit of all of `Sources` against `../BrickStore` plus a
+token n-gram scan against `../BrickStoreKit` found nothing translated. Remaining parallels are facts, kept on purpose: the
+`.bsx` format, BrickLink's upload/API formats and listing rules, the BKCT layout mirroring BrickStore's data model, and
+`XMLWorkarounds` (BrickLink API quirks). Keep it clean: never read BrickStore/BrickStoreKit source while writing code here,
+and no comments naming BrickStore internals.

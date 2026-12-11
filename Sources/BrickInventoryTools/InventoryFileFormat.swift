@@ -7,7 +7,7 @@ extension BrickLink {
     public enum InventoryFileFormat: Sendable, Equatable {
         case bsx
         case brickLinkXML
-        /// CSV/TSV: needs a column mapping (`CSVImport`).
+        /// CSV/TSV: needs a column mapping (`CSV`).
         case delimitedText
 
         /// For file importers and drops.
@@ -41,7 +41,7 @@ extension BrickLink {
     }
 
     /// Reads the lots of a file. CSV/TSV columns are guessed from the header; to let the user map
-    /// them, use `CSVImport` instead.
+    /// them, use `CSV` instead.
     public static func importInventory(_ data: Data, format: InventoryFileFormat, catalog: Catalog?) throws -> XMLImport {
         switch format {
         case .bsx:
@@ -51,37 +51,9 @@ extension BrickLink {
         case .brickLinkXML:
             return try importXML(data, catalog: catalog)
         case .delimitedText:
-            let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) ?? String(decoding: data, as: UTF8.self)
-            let line = text.prefix { !$0.isNewline }
-            let delimiter = line.contains("\t") ? Character("\t") : line.contains(";") && !line.contains(",") ? ";" : ","
-            let (inventory, report) = CSVImport.inventory(from: data, delimiter: delimiter, catalog: catalog)
+            let (inventory, report) = CSV.inventory(from: data, catalog: catalog)
             return XMLImport(lots: inventory.lots, currencyCode: inventory.currencyCode, report: report, purpose: inventory.inferredPurpose)
         }
-    }
-}
-
-// MARK: - CSV export
-
-extension BrickLink.Inventory {
-    /// The lots as CSV, with headers `CSVImport.guessMapping` recognizes, so an export opens again unchanged.
-    public func csv() -> String {
-        var lines = ["Item Type,Item Id,Description,Color Id,Color Name,Condition,Quantity,Price,Cost,Bulk,Sale,Comments,Remarks"]
-        for lot in lots {
-            let fields: [String] = [
-                lot.itemTypeID.map(String.init) ?? "", lot.itemID, lot.itemName, String(lot.colorID), lot.colorName,
-                lot.condition == .new ? "N" : "U", String(lot.quantity), Self.number(lot.price), Self.number(lot.cost),
-                String(lot.bulkQuantity), String(lot.sale), lot.comments, lot.remarks,
-            ]
-            lines.append(fields.map(Self.quoted).joined(separator: ","))
-        }
-        return lines.joined(separator: "\r\n") + "\r\n"
-    }
-
-    private static func number(_ value: Double) -> String { String(format: "%.3f", finite(value)) }
-
-    private static func quoted(_ field: String) -> String {
-        guard field.contains(where: { $0 == "," || $0 == "\"" || $0.isNewline }) else { return field }
-        return "\"" + field.replacing("\"", with: "\"\"") + "\""
     }
 }
 

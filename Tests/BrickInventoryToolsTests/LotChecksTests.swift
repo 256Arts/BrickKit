@@ -5,11 +5,11 @@ import Testing
 
 private func lot(_ id: String = "3001", color: UInt32 = 1, quantity: Int = 1, price: Double = 0) -> BrickLink.Lot {
     var lot = BrickLink.Lot()
-    var incomplete = BrickLink.Incomplete()
+    var incomplete = BrickLink.RawReference()
     incomplete.itemID = id
     incomplete.itemTypeID = "P"
     incomplete.colorID = color
-    lot.incomplete = incomplete
+    lot.reference = .unresolved(incomplete)
     lot.quantity = quantity
     lot.price = price
     return lot
@@ -25,13 +25,21 @@ private func lot(_ id: String = "3001", color: UInt32 = 1, quantity: Int = 1, pr
         #expect(l.errorFields.isEmpty)
 
         l = lot(quantity: 1, price: 1)
-        l.tierPrices = [.init(quantity: 10, price: 0.9), .init(quantity: 10, price: 0.9), .init(quantity: 0, price: 5)]
+        l.tierPrices = .init(.init(quantity: 10, price: 0.9), .init(quantity: 10, price: 0.9), .init(quantity: 0, price: 5))
         #expect(l.errorFields == [.itemID, .color, .tierQ2, .tierP2])
         l.tierPrices[1] = .init(quantity: 20, price: 0.8)
         #expect(l.errorFields == [.itemID, .color])
         l.tierPrices[0].price = 1 // not below the price
         #expect(l.errorFields.contains(.tierP1))
-        #expect(l.brokenListingRules.allSatisfy { !$0.reason.isEmpty })
+        #expect(l.listingProblems.allSatisfy { !$0.message.isEmpty })
+
+        l = lot(quantity: 30, price: 1)
+        l.tierPrices = .init(.init(quantity: 1, price: 0.9), .init(), .init(quantity: 20, price: 0))
+        #expect(l.listingProblems == [.notInCatalog, .tierQuantityNotRising(0), .tierSkipped(2), .tierUnpriced(2)])
+        l.status = .extra
+        l.price = 0 // extras need no price, but their tiers still have to fall
+        l.tierPrices = .init(.init(quantity: 5, price: 0.5), .init(quantity: 10, price: 0.6), .init())
+        #expect(l.errorFields == [.itemID, .color, .tierP2])
     }
 
     @Test func differencesUseTheUploadAllowList() {
@@ -80,7 +88,7 @@ private func lot(_ id: String = "3001", color: UInt32 = 1, quantity: Int = 1, pr
 
     @Test func statistics() {
         var a = lot(quantity: 10, price: 1)
-        a.tierPrices = [.init(quantity: 5, price: 0.8), .init(quantity: 20, price: 0.5), .init()]
+        a.tierPrices = .init(.init(quantity: 5, price: 0.8), .init(quantity: 20, price: 0.5), .init())
         a.sale = 10
         a.cost = 0.25
         a.customWeight = 2
@@ -88,10 +96,16 @@ private func lot(_ id: String = "3001", color: UInt32 = 1, quantity: Int = 1, pr
         b.status = .exclude
         let stats = BrickLink.Inventory.Statistics(lots: [a, b])
         #expect(stats.lots == 1 && stats.items == 10)
-        #expect(stats.value == 10 && abs(stats.minValue - 7.2) < 1e-9) // 0.8 (tier 1 reached) less 10%
-        #expect(stats.cost == 2.5 && stats.weight == 20 && !stats.isWeightMissing)
-        #expect(stats.errors == 2 && stats.incomplete == 1)
-        #expect(BrickLink.Inventory.Statistics(lots: [a, b], ignoreExcluded: false).isWeightMissing)
+        #expect(stats.value == 10 && abs(stats.lowestValue - 7.2) < 1e-9) // 0.8 (tier 1 reached) less 10%
+        #expect(stats.cost == 2.5 && stats.weight == 20 && stats.lotsWithoutWeight == 0)
+        #expect(stats.lotsNeedingAttention == 1 && stats.incompleteLots == 1 && stats.changedLots == 0)
+        let all = BrickLink.Inventory.Statistics(lots: [a, b], includesExcluded: true)
+        #expect(all.lots == 2 && all.lotsWithoutWeight == 1 && all.weight == 20)
+
+        var inventory = BrickLink.Inventory(lots: [a, b])
+        inventory.lots[0].price = 2
+        inventory.lots[1].status = .include
+        #expect(inventory.statistics.changedLots == 1 && inventory.statistics.lots == 2)
     }
 }
 
@@ -100,11 +114,11 @@ private func lot(_ id: String = "3001", color: UInt32 = 1, quantity: Int = 1, pr
         let small = lot(quantity: 2)
         let big = lot(quantity: 5)
         var inventory = BrickLink.Inventory(lots: [small, big, lot(color: 9, quantity: 4)])
-        var result = try inventory.apply(.subtract([lot(quantity: 6)]))
+        var result = try inventory.apply(.subtract(lots: [lot(quantity: 6)]))
         #expect(inventory.lots.map(\.quantity) == [1, 0, 4])
         #expect(result.changedLots == 2 && result.insertedLots.isEmpty)
 
-        result = try inventory.apply(.subtract([lot(quantity: 3), lot("3002", quantity: 2), lot(quantity: 0)]))
+        result = try inventory.apply(.subtract(lots: [lot(quantity: 3), lot("3002", quantity: 2), lot(quantity: 0)]))
         #expect(inventory.lots.map(\.quantity) == [-2, 0, 4, -2]) // the shortfall lands on the first match
         #expect(result.insertedLots == [inventory.lots[3].id] && inventory.lots[3].itemID == "3002")
     }
@@ -116,15 +130,15 @@ private func lot(_ id: String = "3001", color: UInt32 = 1, quantity: Int = 1, pr
         #expect(base.consolidationGroups(order) == [[c.id, a.id, b.id]])
 
         var inventory = base
-        try inventory.apply(.consolidate(order, into: .firstGiven, modes: .init()))
+        try inventory.apply(.consolidate(lots: order, into: .firstGiven, policy: .init()))
         #expect(inventory.lots.map(\.id) == [other.id, c.id] && inventory.lots[1].quantity == 8)
 
         inventory = base
-        try inventory.apply(.consolidate(order, into: .largestQuantity, modes: .init(), keepEmptyLots: true))
+        try inventory.apply(.consolidate(lots: order, into: .largestQuantity, policy: .init(), keepEmptyLots: true))
         #expect(inventory.lots.map(\.quantity) == [0, 8, 1, 0])
 
         inventory = base
-        try inventory.apply(.consolidate(order, into: .earliestInInventory, modes: .init()))
+        try inventory.apply(.consolidate(lots: order, into: .earliestInInventory, policy: .init()))
         #expect(inventory.lots.map(\.id) == [a.id, other.id])
     }
 
@@ -135,14 +149,14 @@ private func lot(_ id: String = "3001", color: UInt32 = 1, quantity: Int = 1, pr
         y.cost = -0
         var inventory = BrickLink.Inventory(lots: [x, y, lot(quantity: 0, price: 9)])
         let ids = Set(inventory.lots.map(\.id))
-        try inventory.apply(.roundCosts(ids))
+        try inventory.apply(.modify(field: .cost, operation: .round(to: .minorUnit), lots: ids))
         #expect(inventory.lots[0].cost == 0.13)
 
-        try inventory.apply(.spreadCost(ids, amount: 8, byWeight: false))
+        try inventory.apply(.spreadCost(amount: 8, lots: ids))
         // Totals 2.01 and 2: shares of 8 by total price, as unit costs.
         #expect(abs(inventory.lots[0].cost * 2 + inventory.lots[1].cost - 8) < 1e-9)
         #expect(abs(inventory.lots[1].cost - 8 * 2 / 4.01) < 1e-9)
         #expect(inventory.lots[2].cost == 0)
-        #expect(try inventory.apply(.spreadCost(ids, amount: 8, byWeight: true)).isEmpty) // no weights
+        #expect(try inventory.apply(.spreadCost(amount: 8, lots: ids, share: .weight)).isEmpty) // no weights
     }
 }

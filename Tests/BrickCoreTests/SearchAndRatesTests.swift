@@ -2,34 +2,47 @@ import Foundation
 import Testing
 @testable import BrickCore
 
-@Suite struct SearchTermScannerTests {
+@Suite struct SearchQueryTests {
     private func scan(_ text: String) -> [String] {
-        BrickLink.CatalogIndex.parseTerms(text).map { ($0.negated ? "-" : "") + String(decoding: $0.text, as: UTF8.self) }
+        BrickLink.SearchQuery(text).terms.map { term in
+            (term.isExcluded ? "-" : "") + (term.field.map { $0 + term.relation.rawValue } ?? "") + term.value
+        }
     }
 
-    @Test func wordsPhrasesAndNegation() {
-        #expect(scan("  Plate   1 x 2 ") == ["plate", "1", "x", "2"])
+    @Test func wordsPhrasesAndExclusions() {
+        #expect(scan("  Plate   1 x 2 ") == ["Plate", "1", "x", "2"])
         #expect(scan("-printed tile") == ["-printed", "tile"])
         #expect(scan("\"1  x 2\" -\"with clip\"") == ["1 x 2", "-with clip"])
         #expect(scan("\"open ended") == ["open ended"])
-        #expect(scan("\"\" -\"\" -- ") == ["--"])
-        #expect(scan("x - \"") == ["x", "-", "\""])
-        #expect(scan("Ñandú") == ["nandu"])
+        #expect(scan("\"\" -\"\" -- - x\"y") == ["--", "-", "x\"y"])
+        #expect(scan("Ñandú") == ["Ñandú"])
     }
 
-    @Test func numbersForPartColorCodes() {
-        #expect(BrickLink.SearchTerm(text: Array("4211388".utf8)).number == 4_211_388)
-        #expect(BrickLink.SearchTerm(text: Array("0".utf8)).number == nil)
-        #expect(BrickLink.SearchTerm(text: Array("12a".utf8)).number == nil)
-        #expect(BrickLink.SearchTerm(text: Array("42".utf8), negated: true).number == nil)
+    @Test func fieldsAndRelations() {
+        #expect(scan("year:1990 qty>5 a<=1 b>=2 c<3 d=4 e≤5 f≥6") == ["year:1990", "qty>5", "a<=1", "b>=2", "c<3", "d=4", "e<=5", "f>=6"])
+        #expect(scan("color: \"light gray\" -color:red") == ["color:light gray", "-color:red"])
+        #expect(scan("color: name:") == ["color:name:"])
+        #expect(scan("name: ") == [])
+        #expect(scan("remarks:\"\"") == ["remarks:"])
+        #expect(scan("10:30 :x 3x:y") == ["10:30", ":x", "3x:y"])
+    }
+
+    @Test func domainsResolveTheirOwnFields() {
+        let query = BrickLink.SearchQuery("Year>=1990 box:3 -size:big")
+        let terms = query.terms { $0.lowercased() == "year" ? "year" : nil }
+        #expect(terms == [
+            .init(field: "year", relation: .greaterOrEqual, value: "1990"),
+            .init(value: "box:3"),
+            .init(value: "size:big", isExcluded: true),
+        ])
+        #expect(BrickLink.SearchQuery.quoted("a b") == "\"a b\"" && BrickLink.SearchQuery.quoted("") == "\"\"")
+        #expect(BrickLink.SearchQuery.Relation.lessOrEqual.holds(1, 1) && !BrickLink.SearchQuery.Relation.greater.holds(1, 1))
     }
 
     @Test func naturalOrdering() {
         func order(_ a: String, _ b: String) -> Int {
-            let x = Array(a.utf8) + [0], y = Array(b.utf8) + [0]
-            return x.withUnsafeBufferPointer { px in
-                y.withUnsafeBufferPointer { py in naturalCompare((px.baseAddress!, x.count - 1), (py.baseAddress!, y.count - 1)) }
-            }
+            let x = Array(a.utf8), y = Array(b.utf8)
+            return x.withUnsafeBufferPointer { px in y.withUnsafeBufferPointer { py in naturalCompare(px, py) } }
         }
         let sorted = ["3001", "2", "30010", "3001a", "10", "3002", "007", "7", "a"]
             .sorted { order($0, $1) < 0 }
@@ -38,45 +51,51 @@ import Testing
         #expect(order("abc", "abc") == 0)
         #expect(order("", "a") < 0)
     }
+
+    @Test func foldingForTheIndex() {
+        #expect(String(decoding: SearchText.fold("  Brick  2 x 4 "), as: UTF8.self) == "brick 2 x 4")
+        #expect(String(decoding: SearchText.fold("Ñandú Crème"), as: UTF8.self) == "nandu creme")
+    }
 }
 
-@MainActor @Suite struct ExchangeRateFeedTests {
-    @Test func ecbIsRebasedOnTheDollar() throws {
+@MainActor @Suite struct ExchangeRateTests {
+    struct Stub: ExchangeRateProvider {
+        var name: String { "stub" }
+        var snapshot: ExchangeRateSnapshot
+        func fetch() async throws -> ExchangeRateSnapshot { snapshot }
+    }
+
+    @Test func ecbFeedParsesAgainstTheEuro() throws {
         let xml = """
         <gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref">
         <Cube><Cube time="2026-12-08"><Cube currency="USD" rate="2"/><Cube currency="JPY" rate="300"/>
         <Cube currency="bad" rate="1"/><Cube currency="CHF" rate="-1"/></Cube></Cube></gesmes:Envelope>
         """
-        let rates = try ExchangeRates.parse(Data(xml.utf8), provider: .ecb)
-        #expect(rates == ["USD": 1, "JPY": 150, "EUR": 0.5])
-        #expect(throws: ExchangeRates.UpdateError.self) { try ExchangeRates.parse(Data("<Cube/>".utf8), provider: .ecb) }
-        #expect(throws: ExchangeRates.UpdateError.self) { try ExchangeRates.parse(Data("<Cube".utf8), provider: .ecb) }
+        let snapshot = try ECBRateProvider.parse(Data(xml.utf8))
+        #expect(snapshot.base == "EUR")
+        #expect(snapshot.rates == ["USD": 2, "JPY": 300])
+        #expect(throws: ExchangeRateError.self) { try ECBRateProvider.parse(Data("<Cube/>".utf8)) }
+        #expect(throws: ExchangeRateError.self) { try ECBRateProvider.parse(Data("<Cube".utf8)) }
     }
 
-    @Test func floatRatesAddsTheDollar() throws {
-        let xml = """
-        <channel><item><baseCurrency>USD</baseCurrency><targetCurrency>AUD</targetCurrency><exchangeRate>1.5</exchangeRate></item>
-        <item><targetCurrency> NZD </targetCurrency><exchangeRate> 1.7 </exchangeRate></item></channel>
-        """
-        #expect(try ExchangeRates.parse(Data(xml.utf8), provider: .floatRates) == ["AUD": 1.5, "NZD": 1.7, "USD": 1])
-        #expect(throws: ExchangeRates.UpdateError.self) {
-            try ExchangeRates.parse(Data("<channel/>".utf8), provider: .floatRates)
-        }
+    @Test func convertsThroughTheBase() {
+        let store = ExchangeRateStore(snapshot: .init(base: "EUR", rates: ["USD": 2, "JPY": 300], date: .now))
+        #expect(store.rate(from: "USD", to: "JPY") == 150)
+        #expect(store.convert(10, from: "EUR", to: "USD") == 20)
+        #expect(store.convert(300, from: "JPY", to: "EUR") == 1)
+        #expect(store.rate(from: "USD", to: "GBP") == nil)
+        #expect(store.currencyCodes == ["EUR", "JPY", "USD"])
     }
 
-    @Test func ecbWinsSharedCurrencies() {
-        let cached: [ExchangeRates.Provider: [String: Double]] = [.ecb: ["EUR": 0.8, "USD": 1, "RUB": 90], .floatRates: ["GBP": 0.7]]
-        let fetched: [ExchangeRates.Provider: [String: Double]] = [.floatRates: ["EUR": 0.9, "CAD": 1.4, "USD": 1]]
-        let merged = ExchangeRates.merge(cached: cached, fetched: fetched)
-        #expect(merged == [.ecb: ["EUR": 0.8, "USD": 1, "RUB": 90], .floatRates: ["EUR": 0.9, "CAD": 1.4, "USD": 1]])
-
-        let rates = ExchangeRates(fileURL: nil)
-        rates.rates = merged
-        #expect(rates.rate(for: "EUR") == 0.8 && rates.provider(for: "EUR") == .ecb)
-        #expect(rates.rate(for: "CAD") == 1.4 && rates.provider(for: "CAD") == .floatRates)
-        #expect(rates.rate(for: "RUB") == 90)
-        #expect(rates.rate(for: "GBP") == nil)
-        #expect(rates.crossRate(from: "EUR", to: "CAD") == 1.4 / 0.8)
-        #expect(rates.currencyCodes == ["CAD", "EUR", "RUB", "USD"])
+    @Test func refreshesAndPersists() async throws {
+        let file = URL.temporaryDirectory.appending(path: "rates-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let snapshot = ExchangeRateSnapshot(base: "EUR", rates: ["USD": 2], date: .now)
+        let store = ExchangeRateStore(provider: Stub(snapshot: snapshot), fileURL: file)
+        #expect(store.isStale && store.rate(from: "EUR", to: "USD") == nil)
+        try await store.refreshIfStale()
+        #expect(!store.isStale && store.rate(from: "EUR", to: "USD") == 2)
+        let reloaded = ExchangeRateStore(provider: Stub(snapshot: snapshot), fileURL: file)
+        #expect(reloaded.snapshot == snapshot && !reloaded.isStale)
     }
 }

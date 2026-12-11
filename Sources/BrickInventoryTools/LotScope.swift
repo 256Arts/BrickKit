@@ -76,11 +76,14 @@ extension BrickLink.Inventory.Row {
     public func attention(purpose: BrickLink.InventoryPurpose) -> Attention {
         guard lot.status != .exclude else { return [] }
         var result: Attention = conflict == nil ? [] : .mergeConflict
-        let errors = lot.errorFields
-        if lot.isIncomplete || errors.contains(.itemID) || errors.contains(.color) { result.insert(.notInCatalog) }
-        if errors.contains(.quantity) { result.insert(.noQuantity) }
-        if purpose == .store, errors.contains(.price) { result.insert(.noPrice) }
-        if !errors.isDisjoint(with: [.tierP1, .tierP2, .tierP3, .tierQ2, .tierQ3]) { result.insert(.tierPriceConflict) }
+        for problem in lot.listingProblems {
+            switch problem {
+            case .notInCatalog: result.insert(.notInCatalog)
+            case .noQuantity: result.insert(.noQuantity)
+            case .noPrice: if purpose == .store { result.insert(.noPrice) }
+            case .tierSkipped, .tierQuantityNotRising, .tierUnpriced, .tierPriceNotFalling: result.insert(.tierPriceConflict)
+            }
+        }
         return result
     }
 }

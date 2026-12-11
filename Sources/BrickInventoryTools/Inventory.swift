@@ -50,7 +50,7 @@ extension BrickLink {
         }
 
         public static func isChanged(_ lot: Lot, base: Lot) -> Bool {
-            LotField.comparedWithBase.contains { $0 != .have && $0.differs(lot, from: base) }
+            LotField.storeFields.contains { $0.hasChanged(from: base, to: lot) }
         }
 
         public var changedLots: [Lot] { lots.filter(isChanged) }
@@ -76,9 +76,9 @@ extension BrickLink {
         /// download would replace.
         public var hasChanges: Bool {
             // Removed lots leave their base behind.
-            // The have quantity counts here (it isn't uploaded, but replacing the lots would lose it).
+            // Tracked columns count, not just uploaded ones: replacing the lots would lose a changed `have` too.
             differenceBase.count != lots.count || lots.contains { lot in
-                differenceBase[lot.id].map { Self.isChanged(lot, base: $0) || lot.have != $0.have } ?? true
+                differenceBase[lot.id].map { base in LotField.trackedFields.contains { $0.hasChanged(from: base, to: lot) } } ?? true
             }
         }
         /// Lots added since the base was taken (they need a mass upload, not an update).
