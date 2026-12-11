@@ -69,16 +69,16 @@ extension BrickLink {
     /// A change to a free-text field.
     public enum TextOperation: Hashable, Sendable, Codable {
         case set(to: String)
-        /// Appends each comma-separated tag that isn't there yet (`Lot.mergeTags`).
+        /// Appends each tag (split by the separator) that isn't there yet (`Lot.mergeTags`).
         case add(tags: String)
         /// Removes whole-word occurrences of a tag (`Lot.removeTag`).
         case remove(tag: String)
 
-        public func applied(to text: String) -> String {
+        public func applied(to text: String, separator: String = Lot.tagSeparator) -> String {
             switch self {
             case let .set(new): new
-            case let .add(tags): Lot.mergeTags(tags, into: text) ?? text
-            case let .remove(tag): Lot.removeTag(tag, from: text)
+            case let .add(tags): Lot.mergeTags(tags, into: text, separator: separator) ?? text
+            case let .remove(tag): Lot.removeTag(tag, from: text, separator: separator)
             }
         }
     }

@@ -90,6 +90,8 @@ extension BrickLink {
         /// Rounds averaged money (not weights) in `currencyCode`; `nil` keeps full precision.
         public var rounding: PricingStrategy.Rounding?
         public var currencyCode = "USD"
+        /// Joins and splits the tags of remarks and comments when they're combined.
+        public var tagSeparator = Lot.tagSeparator
 
         /// Every field keeps the target's value, apart from `modes`.
         public init(_ modes: [LotField: MergeMode] = [:]) {
@@ -240,8 +242,9 @@ extension BrickLink.MergePolicy.Accessor {
     }
 
     fileprivate init(tags keyPath: WritableKeyPath<Lot, String> & Sendable) {
-        self.init(keyPath, kind: .tags, other: { lot, other, mode, _ in
-            if mode == .combine, let merged = Lot.mergeTags(other[keyPath: keyPath], into: lot[keyPath: keyPath]) {
+        self.init(keyPath, kind: .tags, other: { lot, other, mode, policy in
+            if mode == .combine,
+               let merged = Lot.mergeTags(other[keyPath: keyPath], into: lot[keyPath: keyPath], separator: policy.tagSeparator) {
                 lot[keyPath: keyPath] = merged
             }
         })

@@ -14,8 +14,9 @@ extension BrickLink {
         case modify(field: LotField, operation: NumericOperation, lots: Set<Lot.ID>)
         /// Sets a number field of each listed lot to its own value (e.g. suggested prices).
         case assign(field: LotField, values: LotNumbers)
-        /// Changes a free-text field (reserved, remarks, comments, marker) of `lots`.
-        case editText(field: LotField, operation: TextOperation, lots: Set<Lot.ID>)
+        /// Changes a free-text field (reserved, remarks, comments, marker) of `lots`;
+        /// tag operations split and join with `separator`.
+        case editText(field: LotField, operation: TextOperation, lots: Set<Lot.ID>, separator: String = Lot.tagSeparator)
         /// Sets non-numeric values (item, color, status, condition…) on `lots`.
         case set(values: [LotValue], lots: Set<Lot.ID>)
         /// Puts these lot values in place of the lots with the same ids (an edited copy of a lot, e.g. from a
@@ -187,7 +188,7 @@ extension BrickLink.InventoryEdit {
             default: String(localized: "Change \(field.title)")
             }
         case let .assign(field, _): String(localized: "Set \(field.title)")
-        case let .editText(field, operation, _):
+        case let .editText(field, operation, _, _):
             switch operation {
             case .set: String(localized: "Change \(field.title)")
             case .add: String(localized: "Add to \(field.title)")
@@ -234,9 +235,11 @@ extension BrickLink.Inventory {
             return try changeNumbers(field, in: Set(numbers.values.keys), skipsUnusedTiers: false) { _, row in
                 numbers.values[row.lot.id].map { .value($0) } ?? .skip
             }
-        case let .editText(field, operation, ids):
+        case let .editText(field, operation, ids, separator):
             guard field.isEditable, field.kind == .text else { throw EditError.notEditable(field) }
-            return changeLots(ids) { lot, row in field.setText(operation.applied(to: field.text(row) ?? ""), on: &lot) }
+            return changeLots(ids) { lot, row in
+                field.setText(operation.applied(to: field.text(row) ?? "", separator: separator), on: &lot)
+            }
         case let .set(values, ids):
             return changeLots(ids) { lot, _ in for value in values { value.write(to: &lot) } }
         case let .replace(newLots):

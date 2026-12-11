@@ -1,24 +1,31 @@
 import BrickCore
 import Foundation
 
-/// Tags in free-text lot fields (remarks, comments): a comma-separated list such as storage locations
-/// ("A01, B02"). Matching is by whole word and ignores case, so "box" is found in "sealed box" but "sal" is
+/// Tags in free-text lot fields (remarks, comments): a list such as storage locations ("A01, B02"),
+/// separated by a configurable separator (", " unless told otherwise). Matching is by whole word and ignores case, so "box" is found in "sealed box" but "sal" is
 /// not found in "for sale".
 extension BrickLink.Lot {
+    /// What tags are joined with unless told otherwise.
     public static let tagSeparator = ", "
 
-    /// The tags in `text`, trimmed, without empty ones.
-    public static func tags(in text: String) -> [String] {
-        text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    /// The tags in `text`: split by `separator` (ignoring the whitespace around it; at any whitespace when the
+    /// separator is only whitespace), trimmed, without empty ones.
+    public static func tags(in text: String, separator: String = tagSeparator) -> [String] {
+        splitTags(text, separator: separator).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
-    /// `text` with each tag of `tags` (comma-separated) appended unless it's already there; `nil` when
-    /// nothing was added.
-    public static func mergeTags(_ tags: String, into text: String) -> String? {
+    private static func splitTags(_ text: String, separator: String) -> [Substring] {
+        let trimmed = separator.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? text.split(whereSeparator: \.isWhitespace) : text.components(separatedBy: trimmed).map { Substring($0) }
+    }
+
+    /// `text` with each tag of `tags` (split and joined by `separator`) appended unless it's already there; `nil`
+    /// when nothing was added.
+    public static func mergeTags(_ tags: String, into text: String, separator: String = tagSeparator) -> String? {
         var result = text.trimmingCharacters(in: .whitespaces)
         var added = false
-        for tag in Self.tags(in: tags) where wordRanges(of: tag, in: result).isEmpty {
-            result = result.isEmpty ? tag : result + tagSeparator + tag
+        for tag in Self.tags(in: tags, separator: separator) where wordRanges(of: tag, in: result).isEmpty {
+            result = result.isEmpty ? tag : result + separator + tag
             added = true
         }
         return added ? result : nil
@@ -26,16 +33,16 @@ extension BrickLink.Lot {
 
     /// `text` without whole-word occurrences of `tag`, with the separators and spaces they leave behind
     /// tidied up. Text without the tag comes back unchanged.
-    public static func removeTag(_ tag: String, from text: String) -> String {
+    public static func removeTag(_ tag: String, from text: String, separator: String = tagSeparator) -> String {
         let tag = tag.trimmingCharacters(in: .whitespaces)
         let ranges = wordRanges(of: tag, in: text)
         guard !tag.isEmpty, !ranges.isEmpty else { return text }
         var remaining = text
         for range in ranges.reversed() { remaining.removeSubrange(range) }
-        return remaining.split(separator: ",", omittingEmptySubsequences: false)
+        return splitTags(remaining, separator: separator)
             .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
             .filter { !$0.isEmpty }
-            .joined(separator: tagSeparator)
+            .joined(separator: separator)
     }
 
     /// Ranges of `word` in `text` that aren't part of a longer word.
@@ -57,31 +64,40 @@ extension BrickLink.Lot {
 
     // MARK: Storage locations
 
-    /// The storage locations recorded as tags in the remarks.
-    public var locations: [String] { Self.tags(in: remarks) }
+    /// The storage locations recorded as tags in the remarks, without repeats.
+    public func locations(separator: String = Self.tagSeparator) -> [String] {
+        Self.tags(in: remarks, separator: separator).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
 
-    /// Renames a location tag in the remarks; returns whether the lot had it.
+    /// Renames one of the lot's locations in place ("" removes it). Renaming into a location the lot already has
+    /// merges the two. Returns whether the lot had it.
     @discardableResult
-    public mutating func renameLocation(_ location: String, to newName: String) -> Bool {
-        let ranges = Self.wordRanges(of: location, in: remarks)
-        guard !location.isEmpty, !ranges.isEmpty else { return false }
-        if newName.isEmpty {
-            remarks = Self.removeTag(location, from: remarks)
-        } else {
-            for range in ranges.reversed() { remarks.replaceSubrange(range, with: newName) }
-        }
+    public mutating func renameLocation(_ location: String, to newName: String, separator: String = Self.tagSeparator) -> Bool {
+        let current = locations(separator: separator)
+        guard current.contains(location) else { return false }
+        remarks = Self.joined(current.map { $0 == location ? newName : $0 }, separator: separator)
         return true
     }
 
-    /// Moves the lot from `source` (or from no particular location) to `destination`: drops `source`'s tag
-    /// and adds `destination`'s. Returns whether the remarks changed.
+    /// Moves the lot to `destination` ("" = none). From `source`: its place in the remarks is taken by the
+    /// destination and the other locations stay. From `nil`, or a `source` the lot isn't in: out of all
+    /// locations. Returns whether the remarks changed.
     @discardableResult
-    public mutating func moveLocation(from source: String?, to destination: String) -> Bool {
-        let before = remarks
-        if let source, source.caseInsensitiveCompare(destination) != .orderedSame {
-            remarks = Self.removeTag(source, from: remarks)
+    public mutating func moveLocation(from source: String?, to destination: String, separator: String = Self.tagSeparator) -> Bool {
+        let current = locations(separator: separator)
+        let moved: [String]
+        if let source, current.contains(source) {
+            moved = current.map { $0 == source ? destination : $0 }
+        } else {
+            moved = [destination]
         }
-        if let merged = Self.mergeTags(destination, into: remarks) { remarks = merged }
-        return remarks != before
+        let new = Self.joined(moved, separator: separator)
+        guard new != remarks else { return false }
+        remarks = new
+        return true
+    }
+
+    private static func joined(_ tags: [String], separator: String) -> String {
+        tags.reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }.joined(separator: separator)
     }
 }

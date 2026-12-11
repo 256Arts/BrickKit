@@ -126,7 +126,7 @@ extension BrickLink.TierPrice: Codable {
 }
 
 extension BrickLink.MergePolicy: Codable {
-    private enum CodingKeys: String, CodingKey { case modes, rounding, currencyCode }
+    private enum CodingKeys: String, CodingKey { case modes, rounding, currencyCode, tagSeparator }
 
     /// Unsupported field modes are dropped, as with `init(_:)`.
     public init(from decoder: any Decoder) throws {
@@ -134,6 +134,7 @@ extension BrickLink.MergePolicy: Codable {
         self.init(try c.decodeIfPresent([BrickLink.LotField: BrickLink.MergeMode].self, forKey: .modes) ?? [:])
         rounding = try c.decodeIfPresent(BrickLink.PricingStrategy.Rounding.self, forKey: .rounding)
         currencyCode = try c.decodeIfPresent(String.self, forKey: .currencyCode) ?? currencyCode
+        tagSeparator = try c.decodeIfPresent(String.self, forKey: .tagSeparator) ?? tagSeparator
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -141,6 +142,7 @@ extension BrickLink.MergePolicy: Codable {
         try c.encode(modes, forKey: .modes)
         try c.encodeIfPresent(rounding, forKey: .rounding)
         try c.encode(currencyCode, forKey: .currencyCode)
+        try c.encode(tagSeparator, forKey: .tagSeparator)
     }
 }
 

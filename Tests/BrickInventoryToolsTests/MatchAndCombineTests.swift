@@ -131,15 +131,31 @@ private func lot(_ id: String = "3001", color: UInt32 = 1, quantity: Int = 1, pr
 
     @Test func locations() {
         var l = lot(remarks: "A01, B02")
-        #expect(l.locations == ["A01", "B02"])
+        #expect(l.locations() == ["A01", "B02"])
         var changed = l.renameLocation("B02", to: "C03")
         #expect(changed && l.remarks == "A01, C03")
         changed = l.renameLocation("Z9", to: "C03")
         #expect(!changed)
         changed = l.moveLocation(from: "A01", to: "D04")
-        #expect(changed && l.remarks == "C03, D04")
-        changed = l.moveLocation(from: nil, to: "d04")
+        #expect(changed && l.remarks == "D04, C03")
+        changed = l.moveLocation(from: nil, to: "D04")
+        #expect(changed && l.remarks == "D04")
+        changed = l.moveLocation(from: nil, to: "D04")
         #expect(!changed)
+    }
+
+    @Test func renameMergesDuplicates() {
+        var l = lot(remarks: "A01, B02")
+        #expect(l.renameLocation("A01", to: "B02") && l.remarks == "B02")
+    }
+
+    @Test func customSeparator() {
+        var l = lot(remarks: "A01 | B02")
+        #expect(l.locations(separator: " | ") == ["A01", "B02"])
+        #expect(l.moveLocation(from: "A01", to: "C,3", separator: " | ") && l.remarks == "C,3 | B02")
+        #expect(BrickLink.Lot.mergeTags("D04", into: "C,3", separator: " | ") == "C,3 | D04")
+        #expect(BrickLink.Lot.removeTag("B02", from: "A01 | B02 | C03", separator: " | ") == "A01 | C03")
+        #expect(BrickLink.Lot.tags(in: "a b  c", separator: " ") == ["a", "b", "c"])
     }
 }
 
