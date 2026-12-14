@@ -133,6 +133,15 @@ enum APIMapping {
         return code == "UK" ? "GB" : code
     }
 
+    /// Feedback on an order of `kind`: the member's own is the rating of the buyer on a received order, of the
+    /// seller on a placed one.
+    static func feedback(_ feedback: Feedback, kind: BrickLink.Order.Kind) -> BrickLink.Order.Feedback {
+        let aboutSeller = feedback.ratingOfBs?.uppercased() == "S"
+        return BrickLink.Order.Feedback(rating: BrickLink.Order.Feedback.Rating(rawValue: feedback.rating.rawValue) ?? .neutral,
+                                        comment: feedback.comment ?? "", isMine: kind == .received ? !aboutSeller : aboutSeller,
+                                        date: feedback.dateRated)
+    }
+
     /// The shipping address (name first) and phone; `nil` when the reply has no address.
     static func contact(_ summary: OrderSummary) -> (address: String, phone: String)? {
         guard let address = summary.shipping?.address else { return nil }

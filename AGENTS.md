@@ -78,10 +78,14 @@ MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps
   `.bsx` working copies of BrickLink sources, `InventoryDocument` with snapshot undo/autosave). `BrickLinkAccount` (@Observable,
   single-flight downloads, order cache) talks through `AccountService` (one string credential in a `CredentialStore`;
   `features` gate carts/wanted lists/contacts; `signInForm` drives the app's sign-in view). `DemoAccountService` = offline demo
-  ("demo"), `DemoSwitchingAccountService` routes "demo" to it. `WorkspaceActions` (`workspace.actions`) is the one layer behind
+  ("demo"), `DemoSwitchingAccountService` routes "demo" to it. Orders: `setStatus(_:of:)` (`.orderStatus`), `feedback(for:)` /
+  `leaveFeedback` (`.feedback`); `account.automaticFeedback` (`AutomaticFeedback.swift`: trigger shipped/received/buyer's feedback,
+  only orders changed since `since`, ≤20 per run, 60-day window) runs after each order download and status change, looking each
+  order's feedback up first (another device may have left it); `feedback.plist` next to the order cache. `WorkspaceActions` (`workspace.actions`) is the one layer behind
   App Intents (`BrickWorkspaceAppIntents`) and the MCP server (`MCPService`, loopback Streamable HTTP, `MCPPermissions`).
 - **BrickLinkAPIAccount**: `BrickLinkAPIAccountService` (actor): credential = JSON `BrickLinkCredentials`; orders list in/out ×
   filed, details cached per session until status/total change (address from `shipping.address`); store currency from orders.
+  BrickLink's 400/403/409/422 explanations become `AccountError.refused(reason)`.
 - **BrickLinkWeb**: `BrickLinkPage` loads pages in a hidden `WebPage` (bot challenge needs JS; cookies shared per session)
   and polls a script. `SalesHistoryStore` (catalogPG.asp, cached a day), `PartOutValue` (catalogPOV.asp, USD).
   Scraping is for data with no API; prices stay on price guide APIs.

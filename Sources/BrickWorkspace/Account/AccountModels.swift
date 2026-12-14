@@ -149,6 +149,41 @@ extension BrickLink {
                 case .unknown: String(localized: "Unknown")
                 }
             }
+
+            /// The statuses a seller can give a received order (`AccountService.setStatus`), in fulfillment order.
+            /// BrickLink decides which changes it accepts from the current status.
+            public static let sellerSettable: [Status] = [.pending, .updated, .processing, .ready, .paid, .packed, .shipped, .completed]
+
+            /// Shipped or later: the buyer has (or is getting) the items.
+            public var isShippedOrLater: Bool { self == .shipped || self == .received || self == .completed }
+        }
+
+        /// What a buyer and seller said about each other after an order.
+        public struct Feedback: Hashable, Codable, Sendable {
+            public enum Rating: Int, Hashable, Codable, Sendable, CaseIterable {
+                case praise, neutral, complaint
+
+                public var localizedName: String {
+                    switch self {
+                    case .praise: String(localized: "Praise")
+                    case .neutral: String(localized: "Neutral")
+                    case .complaint: String(localized: "Complaint")
+                    }
+                }
+            }
+
+            public var rating: Rating
+            public var comment: String
+            /// Left by the account's member (else by the other party, about the member).
+            public var isMine: Bool
+            public var date: Date?
+
+            public init(rating: Rating, comment: String, isMine: Bool, date: Date? = nil) {
+                self.rating = rating
+                self.comment = comment
+                self.isMine = isMine
+                self.date = date
+            }
         }
 
         public var id: String

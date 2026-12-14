@@ -15,7 +15,7 @@ import Testing
         await service.setCredential("demo")
         try await service.authenticate()
         #expect(await service.isAuthenticated)
-        #expect(service.features == [.storeInventory, .receivedOrders, .placedOrders, .orderContacts, .carts, .wantedLists])
+        #expect(service.features == [.storeInventory, .receivedOrders, .placedOrders, .orderContacts, .carts, .wantedLists, .orderStatus, .feedback])
     }
 
     @Test func everythingHasData() async throws {

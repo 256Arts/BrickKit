@@ -250,8 +250,24 @@ func resolveProtocolRelative(_ string: String?) -> URL? {
 }
 
 /// Feedback rating (`POST /feedback`).
-public enum FeedbackRating: Int, Sendable {
+public enum FeedbackRating: Int, Decodable, Sendable {
     case praise = 0
     case neutral = 1
     case complaint = 2
+}
+
+/// Feedback left on an order (`GET /orders/{id}/feedback`).
+public struct Feedback: Decodable, Hashable, Sendable {
+    public var feedbackId: Int?
+    public var orderId: Int?
+    /// The member who left it.
+    public var from: String?
+    /// The member it's about.
+    public var to: String?
+    public var dateRated: Date?
+    public var rating: FeedbackRating
+    /// "S" = a rating of the seller (left by the buyer), "B" = a rating of the buyer (left by the seller).
+    public var ratingOfBs: String?
+    public var comment: String?
+    public var reply: String?
 }

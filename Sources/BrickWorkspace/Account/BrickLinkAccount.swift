@@ -37,6 +37,11 @@ public final class BrickLinkAccount {
     public private(set) var orders = Remote<[BrickLink.Order]>()
     public private(set) var carts = Remote<[BrickLink.Cart]>()
     public private(set) var wantedLists = Remote<[BrickLink.WantedList]>()
+    /// Feedback on orders, by order id, as last fetched (`feedback(for:)`) or left here.
+    public private(set) var orderFeedback: [String: [BrickLink.Order.Feedback]] = [:]
+
+    /// Leaves the seller's feedback on received orders by itself (`AutomaticFeedback.swift`); `nil` = never.
+    @ObservationIgnored public var automaticFeedback: BrickLink.AutomaticFeedback?
 
     /// The catalog to resolve downloaded lots against (the workspace's, once loaded).
     @ObservationIgnored public var catalog: @MainActor () async -> BrickLink.Catalog? = { nil }
@@ -47,10 +52,21 @@ public final class BrickLinkAccount {
     @ObservationIgnored private var tasks: [AnyKeyPath: Task<any Sendable, any Error>] = [:]
     @ObservationIgnored private var started = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored var feedbackLog = BrickLink.AutomaticFeedbackLog()
+    @ObservationIgnored var feedbackTask: Task<Void, Never>?
 
     /// `Caches/BrickWorkspace/orders.plist`.
     public nonisolated static var defaultOrderCacheURL: URL {
         URL.cachesDirectory.appending(path: "BrickWorkspace/orders.plist")
+    }
+
+    /// Next to the order cache: which orders automatic feedback is done with.
+    var feedbackLogURL: URL? { orderCacheURL?.deletingLastPathComponent().appending(path: "feedback.plist") }
+
+    func saveFeedbackLog() {
+        guard let feedbackLogURL else { return }
+        let log = feedbackLog
+        Task.detached(priority: .utility) { log.save(to: feedbackLogURL) }
     }
 
     public init(service: any BrickLink.AccountService,
@@ -76,6 +92,7 @@ public final class BrickLinkAccount {
             orders.value = cached.orders
             orders.lastUpdated = cached.updated
         }
+        if let feedbackLogURL { feedbackLog = await BrickLink.AutomaticFeedbackLog.load(from: feedbackLogURL) }
     }
 
     // MARK: Signing in
@@ -120,8 +137,13 @@ public final class BrickLinkAccount {
         orders = .init()
         carts = .init()
         wantedLists = .init()
+        orderFeedback = [:]
+        feedbackTask?.cancel()
+        feedbackTask = nil
+        feedbackLog = .init()
         await saveTask?.value
         if let orderCacheURL { try? FileManager.default.removeItem(at: orderCacheURL) }
+        if let feedbackLogURL { try? FileManager.default.removeItem(at: feedbackLogURL) }
     }
 
     // MARK: Downloads
@@ -202,6 +224,43 @@ public final class BrickLinkAccount {
         return updated
     }
 
+    // MARK: Order status and feedback
+
+    /// Changes a received order's status on BrickLink (`.orderStatus`) and updates the cached order.
+    @discardableResult
+    public func setStatus(_ status: BrickLink.Order.Status, of order: BrickLink.Order) async throws -> BrickLink.Order {
+        let changed = try await authenticated { service, _ in try await service.setStatus(status, of: order) }
+        let updated = replaceOrder(changed)
+        leaveAutomaticFeedback()
+        return updated
+    }
+
+    /// The feedback both parties left on an order (`.feedback`), remembered in `orderFeedback`.
+    @discardableResult
+    public func feedback(for order: BrickLink.Order) async throws -> [BrickLink.Order.Feedback] {
+        let feedback = try await authenticated { service, _ in try await service.feedback(for: order) }
+        orderFeedback[order.id] = feedback
+        return feedback
+    }
+
+    /// Leaves feedback about an order's other party (`.feedback`).
+    public func leaveFeedback(_ rating: BrickLink.Order.Feedback.Rating, comment: String, on order: BrickLink.Order) async throws {
+        try await authenticated { service, _ in try await service.leaveFeedback(rating, comment: comment, on: order) }
+        orderFeedback[order.id, default: []].append(.init(rating: rating, comment: comment, isMine: true, date: .now))
+        feedbackLog.markDone(order.id)
+        saveFeedbackLog()
+    }
+
+    /// Puts a changed order in the cache (keeping a fetched address).
+    @discardableResult
+    private func replaceOrder(_ order: BrickLink.Order) -> BrickLink.Order {
+        guard var list = orders.value else { return order }
+        list = Self.merge([order], into: list)
+        orders.value = list
+        saveOrders()
+        return list.first { $0.id == order.id } ?? order
+    }
+
     // MARK: Plumbing
 
     private func authenticated<V: Sendable>(_ work: @escaping @Sendable (any BrickLink.AccountService, BrickLink.Catalog?) async throws -> V) async throws -> V {
@@ -230,7 +289,10 @@ public final class BrickLinkAccount {
             self[keyPath: keyPath].value = value
             self[keyPath: keyPath].lastUpdated = .now
             self[keyPath: keyPath].status = .idle
-            if keyPath == \BrickLinkAccount.orders { saveOrders() }
+            if keyPath == \BrickLinkAccount.orders {
+                saveOrders()
+                leaveAutomaticFeedback()
+            }
             return value
         } catch {
             if !task.isCancelled { self[keyPath: keyPath].status = .failed(error.localizedDescription) }

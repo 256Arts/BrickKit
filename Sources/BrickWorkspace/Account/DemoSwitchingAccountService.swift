@@ -64,5 +64,15 @@ extension BrickLink {
             -> (inventory: Inventory, report: ParseReport) {
             try await current.inventory(for: wantedList, catalog: catalog)
         }
+
+        public func setStatus(_ status: Order.Status, of order: Order) async throws -> Order {
+            try await current.setStatus(status, of: order)
+        }
+
+        public func feedback(for order: Order) async throws -> [Order.Feedback] { try await current.feedback(for: order) }
+
+        public func leaveFeedback(_ rating: Order.Feedback.Rating, comment: String, on order: Order) async throws {
+            try await current.leaveFeedback(rating, comment: comment, on: order)
+        }
     }
 }

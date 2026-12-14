@@ -15,6 +15,8 @@ extension BrickLink {
         case notFound(String)
         /// The account service can't do this (`AccountService.features`).
         case unsupported
+        /// BrickLink turned down a change, saying why (e.g. a status it won't change to).
+        case refused(String)
 
         public var errorDescription: String? {
             switch self {
@@ -25,6 +27,7 @@ extension BrickLink {
             case let .invalidResponse(reason): String(localized: "Unexpected response from BrickLink: \(reason)")
             case let .notFound(name): String(localized: "\(name) is no longer in your BrickLink account.")
             case .unsupported: String(localized: "This isn't available for your BrickLink account.")
+            case let .refused(reason): reason
             }
         }
     }
@@ -41,6 +44,10 @@ extension BrickLink {
         public static let orderContacts = AccountFeatures(rawValue: 1 << 3)
         public static let carts = AccountFeatures(rawValue: 1 << 4)
         public static let wantedLists = AccountFeatures(rawValue: 1 << 5)
+        /// Changing a received order's status (`AccountService.setStatus(_:of:)`).
+        public static let orderStatus = AccountFeatures(rawValue: 1 << 6)
+        /// Reading and leaving order feedback (`AccountService.feedback(for:)`, `leaveFeedback(_:comment:on:)`).
+        public static let feedback = AccountFeatures(rawValue: 1 << 7)
     }
 
     /// What the sign-in screen asks for, described by the service so one view serves every service.
@@ -100,6 +107,14 @@ extension BrickLink {
         func inventory(for cart: Cart, catalog: Catalog?) async throws -> (inventory: Inventory, report: ParseReport)
         func wantedLists() async throws -> [WantedList]
         func inventory(for wantedList: WantedList, catalog: Catalog?) async throws -> (inventory: Inventory, report: ParseReport)
+
+        /// Changes a received order's status on BrickLink (`.orderStatus`), which tells the buyer as the website does.
+        /// Returns the order as it is now.
+        func setStatus(_ status: Order.Status, of order: Order) async throws -> Order
+        /// The feedback both parties left on an order (`.feedback`).
+        func feedback(for order: Order) async throws -> [Order.Feedback]
+        /// Leaves feedback about the order's other party (`.feedback`). BrickLink takes one per party and order.
+        func leaveFeedback(_ rating: Order.Feedback.Rating, comment: String, on order: Order) async throws
     }
 }
 
@@ -112,4 +127,11 @@ extension BrickLink.AccountService {
     public func wantedLists() async throws -> [BrickLink.WantedList] { throw BrickLink.AccountError.unsupported }
     public func inventory(for wantedList: BrickLink.WantedList, catalog: BrickLink.Catalog?) async throws
         -> (inventory: BrickLink.Inventory, report: BrickLink.ParseReport) { throw BrickLink.AccountError.unsupported }
+    public func setStatus(_ status: BrickLink.Order.Status, of order: BrickLink.Order) async throws -> BrickLink.Order {
+        throw BrickLink.AccountError.unsupported
+    }
+    public func feedback(for order: BrickLink.Order) async throws -> [BrickLink.Order.Feedback] { throw BrickLink.AccountError.unsupported }
+    public func leaveFeedback(_ rating: BrickLink.Order.Feedback.Rating, comment: String, on order: BrickLink.Order) async throws {
+        throw BrickLink.AccountError.unsupported
+    }
 }

@@ -167,7 +167,7 @@ func signedIn(_ replies: [String: (Int, String)]) async throws -> (BrickLinkAPIA
         #expect(BrickLinkAPIAccountService.credentials(from: credential) == .test)
         #expect(service.signInForm.fields.map(\.id) == ["consumerKey", "consumerSecret", "token", "tokenSecret"])
         #expect(service.signInForm.helpURL.absoluteString.contains("register_consumer"))
-        #expect(service.features == [.storeInventory, .receivedOrders, .placedOrders, .orderContacts])
+        #expect(service.features == [.storeInventory, .receivedOrders, .placedOrders, .orderContacts, .orderStatus, .feedback])
         #expect(!service.isDemo(credential))
     }
 
@@ -357,5 +357,34 @@ func signedIn(_ replies: [String: (Int, String)]) async throws -> (BrickLinkAPIA
     @Test func entities() {
         #expect(APIMapping.text("A &amp; B &lt;1&gt; &#40;x&#41; &#x41; &bogus; & end") == "A & B <1> (x) A &bogus; & end")
         #expect(APIMapping.typeName("ORIGINAL_BOX") == "Original Box")
+    }
+}
+
+@Suite struct OrderUpdateServiceTests {
+    func replies() -> [String: (Int, String)] {
+        var replies = OrderTests.replies()
+        replies["orders/100/status"] = ok("{}")
+        replies["orders/100/feedback"] = ok(#"""
+        [{"feedback_id":1,"order_id":100,"from":"sklee","to":"mystore","date_rated":"2026-12-11T01:26:55.467Z",
+          "rating":0,"rating_of_bs":"S","comment":"Great seller"}]
+        """#)
+        replies["feedback"] = (400, #"{"meta":{"description":"You already left feedback for this order","message":"INVALID_REQUEST","code":400}}"#)
+        return replies
+    }
+
+    @Test func setsStatusAndReadsFeedback() async throws {
+        let (service, host) = try await signedIn(replies())
+        let order = try #require(try await service.orders(.id("100"), catalog: nil).first)
+        let updated = try await service.setStatus(.shipped, of: order)
+        #expect(updated.id == "100")
+        #expect(StubURLProtocol.requests(host).filter { $0.hasPrefix("orders/100") } == ["orders/100", "orders/100/status", "orders/100"])
+
+        let feedback = try await service.feedback(for: order)
+        #expect(feedback == [.init(rating: .praise, comment: "Great seller", isMine: false, date: feedback.first?.date)])
+        #expect(feedback.first?.date != nil)
+        // BrickLink's reason comes through.
+        await #expect(throws: BrickLink.AccountError.refused("You already left feedback for this order")) {
+            try await service.leaveFeedback(.praise, comment: "Thanks", on: order)
+        }
     }
 }

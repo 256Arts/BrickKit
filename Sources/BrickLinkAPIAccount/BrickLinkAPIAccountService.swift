@@ -53,7 +53,7 @@ public actor BrickLinkAPIAccountService: BrickLink.AccountService {
     // MARK: Signing in
 
     public nonisolated var features: BrickLink.AccountFeatures {
-        [.storeInventory, .receivedOrders, .placedOrders, .orderContacts]
+        [.storeInventory, .receivedOrders, .placedOrders, .orderContacts, .orderStatus, .feedback]
     }
 
     /// The four values of a BrickLink API access token, keyed like `BrickLinkCredentials`' properties.
@@ -285,6 +285,28 @@ public actor BrickLinkAPIAccountService: BrickLink.AccountService {
         return APIMapping.contact(detail)
     }
 
+    // MARK: Order status and feedback
+
+    public func setStatus(_ status: BrickLink.Order.Status, of order: BrickLink.Order) async throws -> BrickLink.Order {
+        guard order.kind == .received, let id = Int(order.id) else { throw BrickLink.AccountError.notFound(order.title) }
+        try await call(order.title) { try await $0.updateOrderStatus(id: id, to: status.rawValue.uppercased()) }
+        details[id] = nil
+        return try await orders(.id(order.id), catalog: nil).first ?? order
+    }
+
+    public func feedback(for order: BrickLink.Order) async throws -> [BrickLink.Order.Feedback] {
+        guard let id = Int(order.id) else { throw BrickLink.AccountError.notFound(order.title) }
+        let feedback = try await call(order.title) { try await $0.orderFeedback(id: id) }
+        return feedback.map { APIMapping.feedback($0, kind: order.kind) }
+    }
+
+    public func leaveFeedback(_ rating: BrickLink.Order.Feedback.Rating, comment: String, on order: BrickLink.Order) async throws {
+        guard let id = Int(order.id), let rating = FeedbackRating(rawValue: rating.rawValue) else {
+            throw BrickLink.AccountError.notFound(order.title)
+        }
+        try await call(order.title) { try await $0.postFeedback(orderID: id, rating: rating, comment: comment) }
+    }
+
     // MARK: Plumbing
 
     /// Runs a request, tracking whether BrickLink accepts the keys and mapping its errors to `AccountError`.
@@ -315,6 +337,10 @@ public actor BrickLinkAPIAccountService: BrickLink.AccountService {
             switch code {
             case 401: return .authenticationFailed(description.isEmpty ? message : description)
             case 404: return .notFound(name ?? String(localized: "This"))
+            // BrickLink explains what it won't do (a status change it doesn't allow, feedback already left).
+            case 400, 403, 409, 422:
+                let reason = description.isEmpty ? message : description
+                return reason.isEmpty ? .http(code) : .refused(reason)
             default: return .http(code)
             }
         case let .http(code):

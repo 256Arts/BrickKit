@@ -111,6 +111,9 @@ public actor BrickLinkAPIClient {
         let _: EmptyReply = try await send("POST", "feedback", body: body)
     }
 
+    /// The feedback both parties left on an order (`GET /orders/{id}/feedback`).
+    public func orderFeedback(id: Int) async throws -> [Feedback] { try await get("orders/\(id)/feedback") }
+
     // MARK: Requests
 
     func itemPath(_ typeID: Character, _ id: String) throws -> String {

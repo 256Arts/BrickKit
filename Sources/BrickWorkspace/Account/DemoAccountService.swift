@@ -12,6 +12,9 @@ extension BrickLink {
 
         private let fixedToday: Day?
         private var credential: String?
+        /// Status changes and feedback made in this session (the demo data itself is rebuilt from `today`).
+        private var statuses: [String: (status: Order.Status, day: Day)] = [:]
+        private var leftFeedback: [String: Order.Feedback] = [:]
 
         /// - Parameter today: The day orders are dated from; `nil` = the current day.
         public init(today: Day? = nil) {
@@ -19,7 +22,7 @@ extension BrickLink {
         }
 
         public nonisolated var features: AccountFeatures {
-            [.storeInventory, .receivedOrders, .placedOrders, .orderContacts, .carts, .wantedLists]
+            [.storeInventory, .receivedOrders, .placedOrders, .orderContacts, .carts, .wantedLists, .orderStatus, .feedback]
         }
 
         public nonisolated var signInForm: SignInForm {
@@ -64,7 +67,11 @@ extension BrickLink {
 
         public func orders(_ query: OrderQuery, catalog: Catalog?) async throws -> [Order] {
             try authenticate()
-            let orders = data.orders.map(\.order)
+            let orders = data.orders.map { demo in
+                var order = demo.order
+                if let change = statuses[order.id] { (order.status, order.lastUpdated) = (change.status, change.day) }
+                return order
+            }
             switch query {
             case let .id(id):
                 return orders.filter { $0.id == id }
@@ -90,6 +97,38 @@ extension BrickLink {
             try authenticate()
             guard let demo = data.orders.first(where: { $0.order.id == order.id }) else { throw AccountError.notFound(order.title) }
             return demo.order.address.map { ($0, demo.order.phone ?? "") }
+        }
+
+        // MARK: Order status and feedback
+
+        public func setStatus(_ status: Order.Status, of order: Order) async throws -> Order {
+            try authenticate()
+            guard order.kind == .received, data.orders.contains(where: { $0.order.id == order.id }) else {
+                throw AccountError.notFound(order.title)
+            }
+            let today = fixedToday ?? Day(.now)
+            statuses[order.id] = (status, today)
+            var updated = order
+            updated.status = status
+            updated.lastUpdated = today
+            return updated
+        }
+
+        public func feedback(for order: Order) async throws -> [Order.Feedback] {
+            try authenticate()
+            guard let demo = data.orders.first(where: { $0.order.id == order.id }) else { throw AccountError.notFound(order.title) }
+            var feedback = demo.feedback
+            if let mine = leftFeedback[order.id] { feedback.append(mine) }
+            return feedback
+        }
+
+        public func leaveFeedback(_ rating: Order.Feedback.Rating, comment: String, on order: Order) async throws {
+            try authenticate()
+            guard let demo = data.orders.first(where: { $0.order.id == order.id }) else { throw AccountError.notFound(order.title) }
+            guard leftFeedback[order.id] == nil, !demo.feedback.contains(where: \.isMine) else {
+                throw AccountError.refused(String(localized: "You already left feedback for this order."))
+            }
+            leftFeedback[order.id] = Order.Feedback(rating: rating, comment: comment, isMine: true, date: .now)
         }
 
         // MARK: Carts and wanted lists
@@ -199,6 +238,7 @@ private struct DemoData {
     struct DemoOrder {
         var order: BrickLink.Order
         var lots: [LotSpec]
+        var feedback: [BrickLink.Order.Feedback] = []
     }
 
     struct DemoCart {
@@ -272,7 +312,13 @@ private struct DemoData {
             if status == .shipped || status == .completed { order.trackingNumbers = "LX\(482_100_300 + index)CA" }
             if index == 1 { order.remarks = "Please pack the minifigures separately. Thanks!" }
             Self.total(&order, lots: lots, shipping: shipping)
-            return DemoOrder(order: order, lots: lots)
+            // The shipped order's buyer has left feedback; the completed one has feedback both ways.
+            var feedback: [BrickLink.Order.Feedback] = []
+            if status == .shipped || status == .completed {
+                feedback.append(.init(rating: .praise, comment: "Fast shipping and well packed. Thank you!", isMine: false))
+            }
+            if status == .completed { feedback.append(.init(rating: .praise, comment: "Great buyer, quick payment!", isMine: true)) }
+            return DemoOrder(order: order, lots: lots, feedback: feedback)
         }
 
         let placed: [(String, String, Int, BrickLink.Order.Status, [LotSpec], Double)] = [
