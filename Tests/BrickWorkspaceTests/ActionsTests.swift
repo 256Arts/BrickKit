@@ -4,18 +4,19 @@ import Testing
 
 /// A workspace over a small catalog: a minifigure, two bricks and a set made of them.
 @MainActor
-func makeActionsWorkspace(_ folder: TemporaryFolder, catalog: Bool = true) throws -> Workspace {
+func makeActionsWorkspace(_ folder: TemporaryFolder, catalog: Bool = true, supplement: CatalogSupplement? = nil,
+                           catalogGaps: Workspace.CatalogGapFiller? = nil) throws -> Workspace {
     let database = folder.url.appending(path: "DB")
     try FileManager.default.createDirectory(at: database, withIntermediateDirectories: true)
     if catalog { try testCatalogWriter().write(to: database.appending(path: BrickLink.Catalog.fileName)) }
-    let store = CatalogStore(source: NoCatalogSource(), directory: database)
+    let store = CatalogStore(source: NoCatalogSource(), directory: database, supplement: supplement)
     let defaults = UserDefaults(suiteName: "ActionsTests-\(UUID().uuidString)")!
     let workspace = Workspace(catalog: store, library: Library(folderURL: folder.url.appending(path: "Library")),
                               recents: RecentFiles(defaults: defaults),
                               account: BrickLinkAccount(service: StubAccountService(), credentials: BrickLink.InMemoryCredentialStore(),
                                                         orderCacheURL: nil),
                               pictures: BrickLink.PictureCache(directory: nil),
-                              brickLinkFolderURL: folder.url.appending(path: "BrickLink"))
+                              brickLinkFolderURL: folder.url.appending(path: "BrickLink"), catalogGaps: catalogGaps)
     store.start()
     return workspace
 }

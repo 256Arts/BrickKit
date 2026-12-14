@@ -32,19 +32,27 @@ public final class Workspace {
     @ObservationIgnored private let makePriceGuideProvider: @MainActor (CatalogStore) -> (any BrickLink.PriceGuideProvider)?
     @ObservationIgnored private var catalogIndex: BrickLink.CatalogIndex?
     @ObservationIgnored private var pendingCatalogIndex: (catalog: BrickLink.Catalog, task: Task<BrickLink.CatalogIndex, Never>)?
+    /// Fetches the catalog items lots refer to that the catalog lacks (e.g. `BrickLinkAPIAccountService.fillCatalogGaps`).
+    public typealias CatalogGapFiller = @Sendable ([BrickLink.Lot], BrickLink.Catalog) async -> Void
+    @ObservationIgnored private let catalogGapFiller: CatalogGapFiller?
+    @ObservationIgnored private var gapTasks: [InventoryID: Task<Void, Never>] = [:]
 
     /// - Parameters:
     ///   - catalog: Where the catalog comes from (`CatalogStore` with any `CatalogSource`).
     ///   - priceGuides: The price guide provider, made once the catalog has loaded; `nil` = no price guides.
     ///   - account: The BrickLink account, over any `AccountService`.
+    ///   - catalogGaps: Fetches items an inventory's unresolved lots need, after it loads (`fillCatalogGaps(in:)`);
+    ///     `nil` = never. Not called signed out or in the demo account.
     public init(catalog: CatalogStore, priceGuides: @escaping @MainActor (CatalogStore) -> (any BrickLink.PriceGuideProvider)? = { _ in nil },
                 library: Library = Library(), recents: RecentFiles = RecentFiles(), account: BrickLinkAccount,
                 pictures: BrickLink.PictureCache = BrickLink.PictureCache(),
                 exchangeRates: ExchangeRateStore = ExchangeRateStore(),
                 pickProgress: PickProgress? = nil,
-                brickLinkFolderURL: URL = Workspace.defaultBrickLinkFolderURL) {
+                brickLinkFolderURL: URL = Workspace.defaultBrickLinkFolderURL,
+                catalogGaps: CatalogGapFiller? = nil) {
         self.catalog = catalog
         self.makePriceGuideProvider = priceGuides
+        self.catalogGapFiller = catalogGaps
         self.library = library
         self.recents = recents
         self.account = account
@@ -88,8 +96,29 @@ public final class Workspace {
         }
         document.changelogID = { [weak self] in self?.catalog.catalog?.latestChangelogID ?? 0 }
         documents[id] = document
-        Task { await document.load(catalog: await loadedCatalog()) }
+        Task { await load(document) }
         return document
+    }
+
+    /// (Re)reads `document`'s file, then fills the catalog's gaps for its unresolved lots.
+    func load(_ document: InventoryDocument) async {
+        await document.load(catalog: await loadedCatalog())
+        fillCatalogGaps(in: document)
+    }
+
+    /// Fetches in the background the items `document`'s unresolved lots refer to that the catalog doesn't have,
+    /// then resolves those lots. Called after every load; call it after adding imported lots to an open inventory.
+    public func fillCatalogGaps(in document: InventoryDocument) {
+        guard let catalogGapFiller, account.isSignedIn, !account.isDemo, document.state == .ready,
+              let catalog = catalog.catalog, gapTasks[document.id] == nil else { return }
+        let lots = document.inventory.lots.filter { !$0.reference.isResolved }
+        guard !lots.isEmpty else { return }
+        let id = document.id
+        gapTasks[id] = Task { [weak self, weak document] in
+            await catalogGapFiller(lots, catalog)
+            document?.resolveUnresolvedLots(in: catalog)
+            self?.gapTasks[id] = nil
+        }
     }
 
     /// The document for `id` if it's open, without opening it.
@@ -239,7 +268,10 @@ public final class Workspace {
     private func libraryDidChange(_ items: [Library.Item]) {
         for item in items {
             guard let document = documents[item.id] else { continue }
-            Task { await document.fileDidChange(modificationDate: item.modificationDate, catalog: catalog.catalog) }
+            Task {
+                await document.fileDidChange(modificationDate: item.modificationDate, catalog: catalog.catalog)
+                fillCatalogGaps(in: document)
+            }
         }
     }
 }

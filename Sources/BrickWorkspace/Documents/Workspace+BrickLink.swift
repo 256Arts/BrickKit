@@ -68,7 +68,7 @@ extension Workspace {
         saveBrickLinkIndex()
         if let document {
             document.customTitle = title
-            await document.load(catalog: await loadedCatalog())
+            await load(document)
         }
         return id
     }

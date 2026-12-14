@@ -159,6 +159,19 @@ public final class InventoryDocument {
     public func undo() { if undoManager.canUndo { undoManager.undo() } }
     public func redo() { if undoManager.canRedo { undoManager.redo() } }
 
+    /// Resolves lots still holding raw references against `catalog` (its supplement may have gained their items).
+    /// Not an edit: the file keeps the same item and color IDs, so nothing is saved or undoable.
+    public func resolveUnresolvedLots(in catalog: BrickLink.Catalog) {
+        guard state == .ready else { return }
+        var resolved = 0
+        for index in inventory.lots.indices where !inventory.lots[index].reference.isResolved {
+            if catalog.resolve(&inventory.lots[index]) != .failed { resolved += 1 }
+        }
+        guard resolved > 0 else { return }
+        parseReport.invalidLotCount = max(parseReport.invalidLotCount - resolved, 0)
+        revision += 1
+    }
+
     private func updateUndoState() {
         canUndo = undoManager.canUndo
         canRedo = undoManager.canRedo
