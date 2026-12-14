@@ -62,10 +62,10 @@ MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps
   from Rebrickable into release tag `catalog`), `BundledCatalogSource` (first-launch seed). Built by `brick-catalog` (below).
 - **BrickCatalogBuilder** + `brick-catalog` (executable): `CatalogBuilder` turns Rebrickable's CSV downloads (rebrickable.com/downloads; commercial use OK, credit Rebrickable) into a `CatalogWriter`, re-keyed to BrickLink ids via `color_mappings`/`part_mappings`/`set_mappings` (unmapped parts keep Rebrickable's id; colors without a BL id are dropped). Only P/S/M items, no weights, no changelog. `brick-catalog build <folder> [-o f] [--compress] [--compare other.bkct] [--lookup P3001]`. **Never build from BrickLink downloads/API data: its terms forbid redistribution.**
 - **CatalogSupplement** (BrickCore): what this device fetched from BrickLink (`BrickLinkAPI`'s `CatalogSupplementFetcher`: `item` for
-  name/weight/category/year, `subsets` for inventories of items the catalog lacks; 500 calls/day own budget, misses remembered 30 days)
+  name/weight/category/year, `subsets` for their inventories; 500 calls/day own budget, misses remembered 30 days)
   — never published (BrickLink terms). Truth = `Supplement/entries.json`; a small BKCT is derived per base catalog (same color/category/type
   tables, copies of the base items its inventories use) and attached as `Catalog.supplement`. `Catalog.item(typeID:id:)` tries the file, then
-  the supplement; `Item.weight` falls back to it when the file has 0 (Rebrickable has no weights). `CatalogStore(supplement:)` attaches on
+  the supplement. Only items the file lacks entirely are fetched, never a base item's missing weight (it would burn the daily calls). `CatalogStore(supplement:)` attaches on
   load/update; `BrickLinkAPIAccountService(supplement:)` fetches unresolved items on import (≤100) and `fillCatalogGaps(for:catalog:)` the rest.
   Supplement items aren't searchable and aren't `==` to a base item of the same id.
 - **BrickLinkAPI**: `BrickLinkAPIClient` (actor) signs with `OAuth1` (one-legged, member's 4 tokens; 5,000 calls/day).

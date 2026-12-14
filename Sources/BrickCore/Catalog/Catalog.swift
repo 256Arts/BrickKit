@@ -287,12 +287,8 @@ extension BrickLink {
         public var itemTypeAndID: String { (itemTypeID.map(String.init) ?? "") + id }
         public var defaultColorIndex: Int? { record.defaultColorIndex == ItemRecord.none16 ? nil : Int(record.defaultColorIndex) }
         public var defaultColor: Color? { defaultColorIndex.map { catalog.colors[$0] } }
-        /// Grams. The published catalog has none, so a zero falls back to what the supplement fetched.
-        public var weight: Double {
-            let weight = Double(record.weight)
-            guard weight == 0, let supplement = catalog.supplement, let typeID = itemTypeID else { return weight }
-            return supplement.ownItem(typeID: typeID, id: id).map { Double($0.record.weight) } ?? 0
-        }
+        /// Grams (0 in the published catalog, which has none; items fetched from BrickLink carry theirs).
+        public var weight: Double { Double(record.weight) }
         public var yearReleased: Int? { record.yearFrom == 0 ? nil : Int(record.yearFrom) + 1900 }
         public var yearLastProduced: Int? { record.yearTo == 0 ? yearReleased : Int(record.yearTo) + 1900 }
 

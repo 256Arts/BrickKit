@@ -1,9 +1,9 @@
 import BrickCore
 import Foundation
 
-/// Fills `CatalogSupplement` from BrickLink's API, each item once: `item(typeID:id:)` for the name, weight, category
-/// and year, plus `subsets` for the inventory of an item the catalog doesn't have at all (items it does have keep
-/// their own inventories; only their missing weights are fetched).
+/// Fills `CatalogSupplement` from BrickLink's API with items the catalog doesn't have at all, each once:
+/// `item(typeID:id:)` for the name, weight, category and year, plus `subsets` for its inventory. Items the catalog
+/// does have are never fetched, even for a missing weight: that would spend the day's calls on every lot.
 ///
 /// BrickLink gives each member 5,000 calls a day and price guides need four each, so the fetcher spends at most
 /// `dailyLimit` of them per day on the supplement.
@@ -41,9 +41,7 @@ public struct CatalogSupplementFetcher: Sendable {
         var seen = Set<BrickLink.ItemKey>()
         return keys.filter { key in
             guard seen.insert(key).inserted, !supplement.isMissing(key), catalog.itemType(id: key.typeID) != nil else { return false }
-            if let own = catalog.ownItem(typeID: key.typeID, id: key.id) {
-                return own.weight == 0 && supplement.entry(key) == nil && own.itemType?.hasWeight != false
-            }
+            guard catalog.ownItem(typeID: key.typeID, id: key.id) == nil else { return false }
             guard let entry = supplement.entry(key) else { return true }
             return entry.parts == nil && catalog.itemType(id: key.typeID)?.hasInventories == true
         }
@@ -117,14 +115,13 @@ public struct CatalogSupplementFetcher: Sendable {
 
     private func fetch(_ key: BrickLink.ItemKey, catalog: BrickLink.Catalog) async throws -> Fetched {
         var result = Fetched()
-        let known = catalog.ownItem(typeID: key.typeID, id: key.id) != nil
         var cached = supplement.entry(key)
         if cached == nil { cached = try await info(key) }
         guard var entry = cached else {
             result.missing = [key]
             return result
         }
-        if !known, catalog.itemType(id: key.typeID)?.hasInventories == true {
+        if catalog.itemType(id: key.typeID)?.hasInventories == true {
             do {
                 let groups = try await call { try await client.subsets(typeID: key.typeID, id: key.id) }
                 entry.parts = Self.parts(groups)

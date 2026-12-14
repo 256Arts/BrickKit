@@ -135,22 +135,16 @@ public actor BrickLinkAPIAccountService: BrickLink.AccountService {
         await fetcher.fill(keys, catalog: catalog, limit: Self.importFetchLimit)
     }
 
-    /// Fetches from BrickLink what `lots` lack in the catalog: items it doesn't have (then call `catalog.resolve(&lot)`
-    /// again on unresolved lots) and the weights of lots without a custom one. Each item is fetched once and the
-    /// supplement stays on this device. `nil` without a supplement.
+    /// Fetches from BrickLink the items `lots` hold that the catalog doesn't have at all (then call `catalog.resolve(&lot)`
+    /// again on unresolved lots). Missing weights of items the catalog has are left alone: they'd use up the day's calls.
+    /// Each item is fetched once and the supplement stays on this device. `nil` without a supplement.
     @discardableResult
     public nonisolated func fillCatalogGaps(for lots: [BrickLink.Lot], catalog: BrickLink.Catalog,
                                             limit: Int? = nil) async -> CatalogSupplementFetcher.Report? {
         guard let fetcher = supplementFetcher else { return nil }
         let keys = lots.compactMap { lot -> BrickLink.ItemKey? in
-            switch lot.reference {
-            case let .unresolved(raw):
-                guard let typeID = raw.itemTypeID, !raw.itemID.isEmpty else { return nil }
-                return .init(typeID: typeID, id: raw.itemID)
-            case let .resolved(item, _):
-                guard !lot.hasCustomWeight, item.weight == 0, let typeID = item.itemTypeID else { return nil }
-                return .init(typeID: typeID, id: item.id)
-            }
+            guard case let .unresolved(raw) = lot.reference, let typeID = raw.itemTypeID, !raw.itemID.isEmpty else { return nil }
+            return .init(typeID: typeID, id: raw.itemID)
         }
         return await fetcher.fill(keys, catalog: catalog, limit: limit)
     }

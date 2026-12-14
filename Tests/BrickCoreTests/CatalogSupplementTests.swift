@@ -31,7 +31,6 @@ import Testing
         try supplement.store(entries)
 
         #expect(catalog.item(typeID: "P", id: "3020")?.catalog === catalog) // the base wins
-        #expect(abs((catalog.item(typeID: "P", id: "3020")?.weight ?? 0) - 1.1) < 0.001)
         #expect(abs((catalog.item(typeID: "P", id: "3001")?.weight ?? 0) - 2.32) < 0.001)
         let part = try #require(catalog.item(typeID: "P", id: "99999"))
         #expect(part.name == "New Part" && part.catalog !== catalog && part.yearReleased == 2024)
@@ -57,7 +56,7 @@ import Testing
         let again = self.supplement(), second = try base()
         again.attach(to: second)
         #expect(again.count == 3 && second.item(typeID: "P", id: "99999") != nil)
-        #expect(abs((second.item(typeID: "P", id: "3020")?.weight ?? 0) - 1.1) < 0.001)
+        #expect(abs((second.item(typeID: "P", id: "99999")?.weight ?? 0) - 0.5) < 0.001)
 
         let none = try base()
         #expect(none.item(typeID: "P", id: "99999") == nil) // an unattached catalog sees nothing
