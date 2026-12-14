@@ -58,8 +58,16 @@ MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps
     = per-field `MergeMode`; a field's modes follow from its `MergeKind`, derived from the stored value's type. Quantities/have
     are added by the edit layer (`InventoryCombine.swift`), never the policy. Part-out: `partOut(color:options:)` walks the catalog
     into an internal `Tally`; `PartOutOptions.inclusions` (`.extras`, …) picks what's added, `extraStatus` the extras' status. Tags/locations in `LotTags.swift`.
-- **BrickCatalog**: `PublishedCatalogSource` (`catalog-v2.bkct.xz`). Built by `brick-catalog` (below); not published yet.
+- **BrickCatalog**: `PublishedCatalogSource` (`catalog-v2.bkct.xz`, a GitHub release asset: `.github/workflows/publish-catalog.yml` builds weekly
+  from Rebrickable into release tag `catalog`), `BundledCatalogSource` (first-launch seed). Built by `brick-catalog` (below).
 - **BrickCatalogBuilder** + `brick-catalog` (executable): `CatalogBuilder` turns Rebrickable's CSV downloads (rebrickable.com/downloads; commercial use OK, credit Rebrickable) into a `CatalogWriter`, re-keyed to BrickLink ids via `color_mappings`/`part_mappings`/`set_mappings` (unmapped parts keep Rebrickable's id; colors without a BL id are dropped). Only P/S/M items, no weights, no changelog. `brick-catalog build <folder> [-o f] [--compress] [--compare other.bkct] [--lookup P3001]`. **Never build from BrickLink downloads/API data: its terms forbid redistribution.**
+- **CatalogSupplement** (BrickCore): what this device fetched from BrickLink (`BrickLinkAPI`'s `CatalogSupplementFetcher`: `item` for
+  name/weight/category/year, `subsets` for inventories of items the catalog lacks; 500 calls/day own budget, misses remembered 30 days)
+  — never published (BrickLink terms). Truth = `Supplement/entries.json`; a small BKCT is derived per base catalog (same color/category/type
+  tables, copies of the base items its inventories use) and attached as `Catalog.supplement`. `Catalog.item(typeID:id:)` tries the file, then
+  the supplement; `Item.weight` falls back to it when the file has 0 (Rebrickable has no weights). `CatalogStore(supplement:)` attaches on
+  load/update; `BrickLinkAPIAccountService(supplement:)` fetches unresolved items on import (≤100) and `fillCatalogGaps(for:catalog:)` the rest.
+  Supplement items aren't searchable and aren't `==` to a base item of the same id.
 - **BrickLinkAPI**: `BrickLinkAPIClient` (actor) signs with `OAuth1` (one-legged, member's 4 tokens; 5,000 calls/day).
   Price guide naming trap: here `unit_quantity` = lots, `total_quantity` = items (the affiliate API is the reverse).
   `StoreAPIPriceGuideProvider` = 4 requests per price guide.

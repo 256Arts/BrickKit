@@ -38,8 +38,16 @@ public actor BrickLinkAPIAccountService: BrickLink.AccountService {
     /// Order details fetched at once.
     static let detailConcurrency = 6
 
-    public init(client: BrickLinkAPIClient = BrickLinkAPIClient(credentials: .empty)) {
+    /// Fills the catalog's gaps from BrickLink (see `CatalogSupplement`); `nil` = never ask.
+    public nonisolated let supplementFetcher: CatalogSupplementFetcher?
+
+    /// Unresolved items an import fetches before returning; the rest wait for `fillCatalogGaps`.
+    static let importFetchLimit = 100
+
+    public init(client: BrickLinkAPIClient = BrickLinkAPIClient(credentials: .empty), supplement: CatalogSupplement? = nil,
+                supplementDailyLimit: Int = 500) {
         self.client = client
+        supplementFetcher = supplement.map { CatalogSupplementFetcher(client: client, supplement: $0, dailyLimit: supplementDailyLimit) }
     }
 
     // MARK: Signing in
@@ -108,10 +116,43 @@ public actor BrickLinkAPIAccountService: BrickLink.AccountService {
 
     public func storeInventory(catalog: BrickLink.Catalog?) async throws -> BrickLink.XMLImport {
         let items = try await call { try await $0.storeInventory() }
+        await fetchUnresolved(items.map(\.item), catalog: catalog)
         var report = BrickLink.ParseReport()
         let lots = items.map { APIMapping.lot($0, catalog: catalog, report: &report) }
         let currency = try await storeCurrency(ifNeeded: !items.isEmpty)
         return BrickLink.XMLImport(lots: lots, currencyCode: currency, report: report, purpose: .store)
+    }
+
+    // MARK: Catalog gaps
+
+    /// Items the catalog doesn't have, fetched before lots resolve so the import resolves them. Bounded so an
+    /// import stays quick; `fillCatalogGaps` does the rest in the background.
+    private func fetchUnresolved(_ references: [BrickLinkAPI.ItemReference], catalog: BrickLink.Catalog?) async {
+        guard let fetcher = supplementFetcher, let catalog else { return }
+        let keys = references.compactMap { reference in
+            reference.typeID.map { BrickLink.ItemKey(typeID: $0, id: reference.no) }
+        }.filter { catalog.item(typeID: $0.typeID, id: $0.id) == nil }
+        await fetcher.fill(keys, catalog: catalog, limit: Self.importFetchLimit)
+    }
+
+    /// Fetches from BrickLink what `lots` lack in the catalog: items it doesn't have (then call `catalog.resolve(&lot)`
+    /// again on unresolved lots) and the weights of lots without a custom one. Each item is fetched once and the
+    /// supplement stays on this device. `nil` without a supplement.
+    @discardableResult
+    public nonisolated func fillCatalogGaps(for lots: [BrickLink.Lot], catalog: BrickLink.Catalog,
+                                            limit: Int? = nil) async -> CatalogSupplementFetcher.Report? {
+        guard let fetcher = supplementFetcher else { return nil }
+        let keys = lots.compactMap { lot -> BrickLink.ItemKey? in
+            switch lot.reference {
+            case let .unresolved(raw):
+                guard let typeID = raw.itemTypeID, !raw.itemID.isEmpty else { return nil }
+                return .init(typeID: typeID, id: raw.itemID)
+            case let .resolved(item, _):
+                guard !lot.hasCustomWeight, item.weight == 0, let typeID = item.itemTypeID else { return nil }
+                return .init(typeID: typeID, id: item.id)
+            }
+        }
+        return await fetcher.fill(keys, catalog: catalog, limit: limit)
     }
 
     /// The store's currency: the one its received orders are in (the inventory API doesn't say), else USD.
@@ -228,6 +269,7 @@ public actor BrickLinkAPIAccountService: BrickLink.AccountService {
         -> (inventory: BrickLink.Inventory, report: BrickLink.ParseReport) {
         guard let id = Int(order.id) else { throw BrickLink.AccountError.notFound(order.title) }
         let batches = try await call(order.title) { try await $0.orderItems(id: id) }
+        await fetchUnresolved(batches.joined().map(\.item), catalog: catalog)
         var report = BrickLink.ParseReport()
         let lots = batches.joined().map { APIMapping.lot($0, catalog: catalog, report: &report) }
         let currency = order.currencyCode.isEmpty ? batches.joined().lazy.compactMap(\.currencyCode).first ?? "USD" : order.currencyCode

@@ -1,0 +1,34 @@
+# Builds the catalog from Rebrickable's downloads (never BrickLink data: its terms forbid redistribution) and
+# publishes catalog-v2.bkct.xz as a release asset, which `PublishedCatalogSource` downloads from
+# https://github.com/256Arts/BrickKit/releases/download/catalog/catalog-v2.bkct.xz
+name: Publish catalog
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # weekly, Monday 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Rebrickable data
+        run: |
+          mkdir downloads
+          # The three *_mappings tables must be reachable at this URL; if Rebrickable serves them elsewhere, this fails.
+          for f in colors color_mappings parts part_mappings part_categories sets set_mappings themes minifigs elements inventories inventory_parts inventory_sets inventory_minifigs; do
+            curl -fsSL "https://cdn.rebrickable.com/media/downloads/$f.csv.gz" -o "downloads/$f.csv.gz"
+          done
+          gunzip downloads/*.csv.gz
+      - name: Build catalog
+        run: swift run -c release brick-catalog build downloads -o catalog-v2.bkct --compress
+      - name: Publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view catalog >/dev/null 2>&1 || gh release create catalog --title "Catalog" --notes "Weekly catalog built from Rebrickable data (https://rebrickable.com/downloads/)."
+          gh release upload catalog catalog-v2.bkct.xz --clobber

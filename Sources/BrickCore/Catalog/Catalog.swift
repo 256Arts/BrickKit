@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 extension BrickLink {
     public enum CatalogError: Error, CustomStringConvertible {
@@ -48,6 +49,12 @@ extension BrickLink {
 
         let file: MappedFile
         let itemRecords: PackedArray<ItemRecord>
+        private let overlay = Mutex<Catalog?>(nil)
+
+        /// Items this device fetched from BrickLink (`CatalogSupplement`), looked up after the file's own items.
+        /// Its indexes are its own, so supplement items keep their own `catalog`.
+        public var supplement: Catalog? { overlay.withLock { $0 } }
+        func setSupplement(_ catalog: Catalog?) { overlay.withLock { $0 = catalog } }
 
         public var items: Items { Items(catalog: self) }
 
@@ -141,8 +148,13 @@ extension BrickLink {
             colors.first { $0.ldrawID == ldrawID } ?? ldrawExtraColors.first { $0.ldrawID == ldrawID }
         }
 
-        /// Items are sorted by (item type code, id bytes).
+        /// The item in the file, else in the on-device supplement. Items are sorted by (item type code, id bytes).
         public func item(typeID: Character, id: String) -> Item? {
+            ownItem(typeID: typeID, id: id) ?? supplement?.ownItem(typeID: typeID, id: id)
+        }
+
+        /// The item in this file only, ignoring the supplement.
+        public func ownItem(typeID: Character, id: String) -> Item? {
             guard let type = itemType(id: typeID) else { return nil }
             let needle = Array(id.utf8)
             var lo = 0, hi = itemRecords.count
@@ -275,7 +287,12 @@ extension BrickLink {
         public var itemTypeAndID: String { (itemTypeID.map(String.init) ?? "") + id }
         public var defaultColorIndex: Int? { record.defaultColorIndex == ItemRecord.none16 ? nil : Int(record.defaultColorIndex) }
         public var defaultColor: Color? { defaultColorIndex.map { catalog.colors[$0] } }
-        public var weight: Double { Double(record.weight) }
+        /// Grams. The published catalog has none, so a zero falls back to what the supplement fetched.
+        public var weight: Double {
+            let weight = Double(record.weight)
+            guard weight == 0, let supplement = catalog.supplement, let typeID = itemTypeID else { return weight }
+            return supplement.ownItem(typeID: typeID, id: id).map { Double($0.record.weight) } ?? 0
+        }
         public var yearReleased: Int? { record.yearFrom == 0 ? nil : Int(record.yearFrom) + 1900 }
         public var yearLastProduced: Int? { record.yearTo == 0 ? yearReleased : Int(record.yearTo) + 1900 }
 

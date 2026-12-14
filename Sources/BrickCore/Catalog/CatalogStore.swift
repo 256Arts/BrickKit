@@ -39,6 +39,8 @@ public final class CatalogStore {
 
     public let fileURL: URL
     @ObservationIgnored public let source: any BrickLink.CatalogSource
+    /// Items fetched from BrickLink on this device; attached to every catalog this store loads.
+    @ObservationIgnored public let supplement: CatalogSupplement?
     @ObservationIgnored private let session: URLSession
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var started = false
@@ -49,9 +51,10 @@ public final class CatalogStore {
     }
 
     public init(source: any BrickLink.CatalogSource, directory: URL = CatalogStore.defaultDirectory,
-                session: URLSession = .shared) {
+                session: URLSession = .shared, supplement: CatalogSupplement? = nil) {
         self.fileURL = directory.appending(path: BrickLink.Catalog.fileName)
         self.source = source
+        self.supplement = supplement
         self.session = session
     }
 
@@ -80,7 +83,9 @@ public final class CatalogStore {
         state = .loading
         guard FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) else { return }
         do {
-            catalog = try BrickLink.Catalog(contentsOf: fileURL)
+            let opened = try BrickLink.Catalog(contentsOf: fileURL)
+            supplement?.attach(to: opened)
+            catalog = opened
             lastUpdated = Self.modificationDate(fileURL)
             state = .ready
         } catch {
@@ -93,12 +98,17 @@ public final class CatalogStore {
     private func performUpdate(force: Bool) async {
         let hadCatalog = catalog != nil
         state = hadCatalog ? .updating : .loading
-        let url = fileURL, source = source, session = session
+        let url = fileURL, source = source, session = session, supplement = supplement
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let result = try await source.update(catalogAt: url, force: force || !hadCatalog, session: session)
             if result == .updated || !hadCatalog {
-                let opened = try await Task.detached { try BrickLink.Catalog(contentsOf: url) }.value
+                // The supplement is derived for this exact catalog before anyone can see it.
+                let opened = try await Task.detached {
+                    let opened = try BrickLink.Catalog(contentsOf: url)
+                    supplement?.attach(to: opened)
+                    return opened
+                }.value
                 catalog = opened
                 lastUpdated = Self.modificationDate(url)
             }
