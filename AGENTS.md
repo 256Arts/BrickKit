@@ -1,7 +1,7 @@
 # BrickKit
 
-MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps: BrickStock (GPL, via `../BrickStoreKit`), the
-planned all-in-one App Store app, and Brick Deals. Verify: `swift test`, and
+MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps: Brick Hub (`../BrickStock` repo, App Store), its GPL BrickStock build
+(via `../BrickStoreKit`), and Brick Deals. Verify: `swift test`, and
 `xcodebuild -scheme BrickKit-Package -destination generic/platform=iOS build`.
 
 ## Rules
@@ -62,6 +62,15 @@ planned all-in-one App Store app, and Brick Deals. Verify: `swift test`, and
 - **BrickLinkAPI**: `BrickLinkAPIClient` (actor) signs with `OAuth1` (one-legged, member's 4 tokens; 5,000 calls/day).
   Price guide naming trap: here `unit_quantity` = lots, `total_quantity` = items (the affiliate API is the reverse).
   `StoreAPIPriceGuideProvider` = 4 requests per price guide.
+- **BrickWorkspace**: the apps' shared layer, moved from BrickStoreKit (original code) or written clean-room (actions, MCP,
+  account models, demo). `Workspace` (catalog store + injected price guide provider + `BrickLinkAccount`, library, recents,
+  `.bsx` working copies of BrickLink sources, `InventoryDocument` with snapshot undo/autosave). `BrickLinkAccount` (@Observable,
+  single-flight downloads, order cache) talks through `AccountService` (one string credential in a `CredentialStore`;
+  `features` gate carts/wanted lists/contacts; `signInForm` drives the app's sign-in view). `DemoAccountService` = offline demo
+  ("demo"), `DemoSwitchingAccountService` routes "demo" to it. `WorkspaceActions` (`workspace.actions`) is the one layer behind
+  App Intents (`BrickWorkspaceAppIntents`) and the MCP server (`MCPService`, loopback Streamable HTTP, `MCPPermissions`).
+- **BrickLinkAPIAccount**: `BrickLinkAPIAccountService` (actor): credential = JSON `BrickLinkCredentials`; orders list in/out ×
+  filed, details cached per session until status/total change (address from `shipping.address`); store currency from orders.
 - **BrickLinkWeb**: `BrickLinkPage` loads pages in a hidden `WebPage` (bot challenge needs JS; cookies shared per session)
   and polls a script. `SalesHistoryStore` (catalogPG.asp, cached a day), `PartOutValue` (catalogPOV.asp, USD).
   Scraping is for data with no API; prices stay on price guide APIs.
@@ -74,3 +83,7 @@ token n-gram scan against `../BrickStoreKit` found nothing translated. Remaining
 `.bsx` format, BrickLink's upload/API formats and listing rules, the BKCT layout mirroring BrickStore's data model, and
 `XMLWorkarounds` (BrickLink API quirks). Keep it clean: never read BrickStore/BrickStoreKit source while writing code here,
 and no comments naming BrickStore internals.
+2026-12-13: BrickWorkspace's Documents/ and Account/{BrickLinkAccount,Credentials,PickProgress,Fulfillment}, and
+AppIntents/, were moved from BrickStoreKit after an audit against `../BrickStore` found them original (owner-written, not
+translated). Everything BrickStoreKit had that was translated (order/cart/wanted-list parsers, the MCP tools and action layer,
+the country table) stayed there; its replacements here were written clean-room.

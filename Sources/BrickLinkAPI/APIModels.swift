@@ -152,13 +152,50 @@ public struct OrderSummary: Decodable, Hashable, Sendable {
     public struct Cost: Decodable, Hashable, Sendable {
         public var currencyCode: String?
         public var subtotal: APIDecimal?
+        /// Inclusive of tax, shipping and other costs (and of sales tax collected by BrickLink).
         public var grandTotal: APIDecimal?
+        /// `grand_total` less the sales tax collected by BrickLink (order details only).
+        public var finalTotal: APIDecimal?
+        /// `salesTax_collected_by_BL` (order details only; spelled as `.convertFromSnakeCase` reads it).
+        public var salestaxCollectedByBl: APIDecimal?
+        public var etc1: APIDecimal?
+        public var etc2: APIDecimal?
         public var shipping: APIDecimal?
         public var insurance: APIDecimal?
         public var credit: APIDecimal?
         public var coupon: APIDecimal?
         public var salesTax: APIDecimal?
+        public var vatRate: APIDecimal?
         public var vatAmount: APIDecimal?
+    }
+
+    /// The `shipping` block of an order's details.
+    public struct Shipping: Decodable, Hashable, Sendable {
+        public struct Address: Decodable, Hashable, Sendable {
+            public struct Name: Decodable, Hashable, Sendable {
+                public var full: String?
+                public var first: String?
+                public var last: String?
+            }
+
+            public var name: Name?
+            /// The whole address as the buyer typed it (not well formatted).
+            public var full: String?
+            public var address1: String?
+            public var address2: String?
+            /// ISO 3166-1 alpha-2, except `UK` for the United Kingdom.
+            public var countryCode: String?
+            public var city: String?
+            public var state: String?
+            public var postalCode: String?
+            public var phoneNumber: String?
+        }
+
+        public var method: String?
+        public var trackingNo: String?
+        public var trackingLink: String?
+        public var dateShipped: Date?
+        public var address: Address?
     }
 
     public var orderId: Int
@@ -168,15 +205,24 @@ public struct OrderSummary: Decodable, Hashable, Sendable {
     public var storeName: String?
     public var buyerName: String
     public var buyerEmail: String?
+    public var buyerOrderCount: Int?
     public var requireInsurance: Bool?
     public var status: String
     public var isInvoiced: Bool?
     public var isFiled: Bool?
+    /// `salesTax_collected_by_bl`: whether BrickLink collects sales tax (order details only; spelled as
+    /// `.convertFromSnakeCase` reads it).
+    public var salestaxCollectedByBl: Bool?
+    public var remarks: String?
     public var totalCount: Int
     public var uniqueCount: Int
     public var totalWeight: APIDecimal?
     public var payment: Payment?
+    /// Order details only.
+    public var shipping: Shipping?
     public var cost: Cost?
+    /// `cost` in the buyer's display currency.
+    public var dispCost: Cost?
 }
 
 public struct OrderItem: Decodable, Hashable, Sendable {

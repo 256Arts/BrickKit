@@ -76,12 +76,20 @@ public actor BrickLinkAPIClient {
     /// The member's store inventory (`GET /inventories`).
     public func storeInventory() async throws -> [StoreInventoryItem] { try await get("inventories") }
 
-    /// Orders received (`.incoming`) or placed (`.outgoing`), optionally filtered by status (e.g. `["PAID", "PACKED"]`).
-    public func orders(_ direction: OrderDirection, statuses: [String] = [], includingFiled: Bool = false) async throws -> [OrderSummary] {
+    /// Orders received (`.incoming`) or placed (`.outgoing`), optionally filtered by status (e.g. `["PAID", "PACKED"]`;
+    /// a leading `-` excludes one, e.g. `"-PURGED"`). BrickLink lists either the un-filed orders or (`filed`) the
+    /// filed ones, never both. Entries are summaries: `order(id:)` has the rest (shipping, address, all costs).
+    public func orders(_ direction: OrderDirection, statuses: [String] = [], filed: Bool) async throws -> [OrderSummary] {
         var query: [URLQueryItem] = [.init(name: "direction", value: direction.rawValue)]
         if !statuses.isEmpty { query.append(.init(name: "status", value: statuses.joined(separator: ","))) }
-        if includingFiled { query.append(.init(name: "filed", value: "true")) }
+        query.append(.init(name: "filed", value: filed ? "true" : "false"))
         return try await get("orders", query: query)
+    }
+
+    /// Un-filed orders, or (`includingFiled`) only the filed ones: see `orders(_:statuses:filed:)`.
+    @available(*, deprecated, renamed: "orders(_:statuses:filed:)", message: "BrickLink's filed=true lists only filed orders")
+    public func orders(_ direction: OrderDirection, statuses: [String] = [], includingFiled: Bool = false) async throws -> [OrderSummary] {
+        try await orders(direction, statuses: statuses, filed: includingFiled)
     }
 
     public func order(id: Int) async throws -> OrderSummary { try await get("orders/\(id)") }

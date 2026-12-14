@@ -21,6 +21,10 @@ let package = Package(
         .library(name: "BrickLinkAPI", targets: ["BrickLinkAPI"]),
         // bricklink.com pages with no API: sales history, part-out value.
         .library(name: "BrickLinkWeb", targets: ["BrickLinkWeb"]),
+        // The app layer: workspace, documents, iCloud library, BrickLink account (over any `AccountService`), orders.
+        .library(name: "BrickWorkspace", targets: ["BrickWorkspace"]),
+        // A BrickWorkspace `AccountService` over BrickLink's official API (the member's own keys).
+        .library(name: "BrickLinkAPIAccount", targets: ["BrickLinkAPIAccount"]),
     ],
     targets: [
         .target(name: "BrickCore"),
@@ -28,10 +32,14 @@ let package = Package(
         .target(name: "BrickCatalog", dependencies: ["BrickCore"]),
         .target(name: "BrickLinkAPI", dependencies: ["BrickCore"]),
         .target(name: "BrickLinkWeb", dependencies: ["BrickCore"]),
+        .target(name: "BrickWorkspace", dependencies: ["BrickCore", "BrickInventoryTools"]),
+        .target(name: "BrickLinkAPIAccount", dependencies: ["BrickLinkAPI", "BrickWorkspace"]),
         .testTarget(name: "BrickCoreTests", dependencies: ["BrickCore"]),
         .testTarget(name: "BrickInventoryToolsTests", dependencies: ["BrickInventoryTools"], resources: [.copy("Fixtures")]),
         .testTarget(name: "BrickCatalogTests", dependencies: ["BrickCatalog"]),
         .testTarget(name: "BrickLinkAPITests", dependencies: ["BrickLinkAPI"]),
         .testTarget(name: "BrickLinkWebTests", dependencies: ["BrickLinkWeb"]),
+        .testTarget(name: "BrickLinkAPIAccountTests", dependencies: ["BrickLinkAPIAccount"]),
+        .testTarget(name: "BrickWorkspaceTests", dependencies: ["BrickWorkspace"], resources: [.copy("Fixtures")]),
     ]
 )
