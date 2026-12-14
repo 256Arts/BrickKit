@@ -69,3 +69,57 @@ import Testing
         #expect(resolveProtocolRelative("") == nil)
     }
 }
+
+/// Records the last request and answers `{"meta":OK}`.
+final class RecordingURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var last: (method: String, path: String, body: String, authorized: Bool)?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        var body = Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let n = stream.read(&buffer, maxLength: buffer.count)
+                if n <= 0 { break }
+                body.append(buffer, count: n)
+            }
+            stream.close()
+        }
+        Self.last = (request.httpMethod ?? "", request.url!.path(), String(decoding: body, as: UTF8.self),
+                     request.value(forHTTPHeaderField: "Authorization")?.hasPrefix("OAuth ") == true)
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"meta":{"description":"OK","message":"OK","code":200}}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+@Suite(.serialized) struct OrderUpdateTests {
+    func client() -> BrickLinkAPIClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [RecordingURLProtocol.self]
+        return BrickLinkAPIClient(credentials: .init(consumerKey: "a", consumerSecret: "b", token: "c", tokenSecret: "d"),
+                                  session: URLSession(configuration: configuration),
+                                  baseURL: URL(string: "https://stub.test/api/store/v1")!)
+    }
+
+    @Test func statusUpdate() async throws {
+        try await client().updateOrderStatus(id: 42, to: "SHIPPED")
+        let last = try #require(RecordingURLProtocol.last)
+        #expect(last.method == "PUT" && last.path == "/api/store/v1/orders/42/status" && last.authorized)
+        #expect(last.body == #"{"field":"status","value":"SHIPPED"}"#)
+    }
+
+    @Test func feedback() async throws {
+        try await client().postFeedback(orderID: 7, rating: .praise, comment: "Thanks!")
+        let last = try #require(RecordingURLProtocol.last)
+        #expect(last.method == "POST" && last.path == "/api/store/v1/feedback")
+        #expect(last.body == #"{"comment":"Thanks!","order_id":7,"rating":0}"#)
+    }
+}

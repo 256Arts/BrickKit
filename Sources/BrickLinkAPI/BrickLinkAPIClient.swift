@@ -97,6 +97,20 @@ public actor BrickLinkAPIClient {
     /// The lots of an order, in BrickLink's batches (`GET /orders/{id}/items`).
     public func orderItems(id: Int) async throws -> [[OrderItem]] { try await get("orders/\(id)/items") }
 
+    // MARK: Order updates
+
+    /// Changes an order's status (`PUT /orders/{id}/status`), e.g. `"SHIPPED"`.
+    public func updateOrderStatus(id: Int, to status: String) async throws {
+        let _: EmptyReply = try await send("PUT", "orders/\(id)/status", body: ["field": "status", "value": status])
+    }
+
+    /// Leaves feedback on an order (`POST /feedback`).
+    public func postFeedback(orderID: Int, rating: FeedbackRating, comment: String? = nil) async throws {
+        var body: [String: Any] = ["order_id": orderID, "rating": rating.rawValue]
+        if let comment, !comment.isEmpty { body["comment"] = comment }
+        let _: EmptyReply = try await send("POST", "feedback", body: body)
+    }
+
     // MARK: Requests
 
     func itemPath(_ typeID: Character, _ id: String) throws -> String {
@@ -107,12 +121,22 @@ public actor BrickLinkAPIClient {
 
     /// A signed GET of `path`, decoding the reply's `data`.
     public func get<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
+        try await send("GET", path, query: query)
+    }
+
+    /// A signed request with an optional JSON body, decoding the reply's `data`.
+    func send<T: Decodable & Sendable>(_ method: String, _ path: String, query: [URLQueryItem] = [], body: [String: Any]? = nil) async throws -> T {
         guard credentials.isComplete else { throw APIError.missingCredentials }
         var components = URLComponents(url: baseURL.appending(path: path, directoryHint: .notDirectory), resolvingAgainstBaseURL: false)!
         if !query.isEmpty { components.queryItems = query }
         guard let url = components.url else { throw APIError.invalidResponse("bad URL for \(path)") }
         var request = URLRequest(url: url)
-        request.setValue(OAuth1.authorizationHeader(method: "GET", url: url, credentials: credentials), forHTTPHeaderField: "Authorization")
+        request.httpMethod = method
+        if let body {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        request.setValue(OAuth1.authorizationHeader(method: method, url: url, credentials: credentials), forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await session.data(for: request)
         return try Self.decode(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
@@ -154,6 +178,20 @@ public actor BrickLinkAPIClient {
     struct Envelope<T: Decodable>: Decodable {
         var meta: Meta
         var data: T
+
+        enum CodingKeys: String, CodingKey { case meta, data }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            meta = try container.decode(Meta.self, forKey: .meta)
+            if T.self == EmptyReply.self { data = EmptyReply() as! T } else { data = try container.decode(T.self, forKey: .data) }
+        }
+    }
+
+    /// Replies whose `data` is empty or ignored.
+    struct EmptyReply: Decodable {
+        init() {}
+        init(from decoder: any Decoder) throws {}
     }
 
     struct MetaOnly: Decodable {

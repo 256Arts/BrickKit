@@ -17,6 +17,9 @@ let package = Package(
         .library(name: "BrickInventoryTools", targets: ["BrickInventoryTools"]),
         // Our own published catalog: download/update source for `CatalogStore`.
         .library(name: "BrickCatalog", targets: ["BrickCatalog"]),
+        // Generator for our published catalog from BrickLink's catalog downloads.
+        .library(name: "BrickCatalogBuilder", targets: ["BrickCatalogBuilder"]),
+        .executable(name: "brick-catalog", targets: ["brick-catalog"]),
         // BrickLink's official Store API (OAuth 1.0a, per-user keys).
         .library(name: "BrickLinkAPI", targets: ["BrickLinkAPI"]),
         // bricklink.com pages with no API: sales history, part-out value.
@@ -30,6 +33,8 @@ let package = Package(
         .target(name: "BrickCore"),
         .target(name: "BrickInventoryTools", dependencies: ["BrickCore"]),
         .target(name: "BrickCatalog", dependencies: ["BrickCore"]),
+        .target(name: "BrickCatalogBuilder", dependencies: ["BrickCore"]),
+        .executableTarget(name: "brick-catalog", dependencies: ["BrickCatalogBuilder", "BrickCatalog", "BrickCore"]),
         .target(name: "BrickLinkAPI", dependencies: ["BrickCore"]),
         .target(name: "BrickLinkWeb", dependencies: ["BrickCore"]),
         .target(name: "BrickWorkspace", dependencies: ["BrickCore", "BrickInventoryTools"]),
@@ -37,6 +42,7 @@ let package = Package(
         .testTarget(name: "BrickCoreTests", dependencies: ["BrickCore"]),
         .testTarget(name: "BrickInventoryToolsTests", dependencies: ["BrickInventoryTools"], resources: [.copy("Fixtures")]),
         .testTarget(name: "BrickCatalogTests", dependencies: ["BrickCatalog"]),
+        .testTarget(name: "BrickCatalogBuilderTests", dependencies: ["BrickCatalogBuilder"]),
         .testTarget(name: "BrickLinkAPITests", dependencies: ["BrickLinkAPI"]),
         .testTarget(name: "BrickLinkWebTests", dependencies: ["BrickLinkWeb"]),
         .testTarget(name: "BrickLinkAPIAccountTests", dependencies: ["BrickLinkAPIAccount"]),

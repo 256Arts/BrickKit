@@ -1,6 +1,6 @@
 # BrickKit
 
-MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps: Brick Hub (`../BrickStock` repo, App Store), its GPL BrickStock build
+MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps: Brick Hub (`../Brick Hub`, App Store), its GPL BrickStock build
 (via `../BrickStoreKit`), and Brick Deals. Verify: `swift test`, and
 `xcodebuild -scheme BrickKit-Package -destination generic/platform=iOS build`.
 
@@ -58,7 +58,8 @@ MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps
     = per-field `MergeMode`; a field's modes follow from its `MergeKind`, derived from the stored value's type. Quantities/have
     are added by the edit layer (`InventoryCombine.swift`), never the policy. Part-out: `partOut(color:options:)` walks the catalog
     into an internal `Tally`; `PartOutOptions.inclusions` (`.extras`, …) picks what's added, `extraStatus` the extras' status. Tags/locations in `LotTags.swift`.
-- **BrickCatalog**: `PublishedCatalogSource` (`catalog-v2.bkct.xz`). The pipeline that builds our catalog doesn't exist yet.
+- **BrickCatalog**: `PublishedCatalogSource` (`catalog-v2.bkct.xz`). Built by `brick-catalog` (below); not published yet.
+- **BrickCatalogBuilder** + `brick-catalog` (executable): `CatalogBuilder` turns Rebrickable's CSV downloads (rebrickable.com/downloads; commercial use OK, credit Rebrickable) into a `CatalogWriter`, re-keyed to BrickLink ids via `color_mappings`/`part_mappings`/`set_mappings` (unmapped parts keep Rebrickable's id; colors without a BL id are dropped). Only P/S/M items, no weights, no changelog. `brick-catalog build <folder> [-o f] [--compress] [--compare other.bkct] [--lookup P3001]`. **Never build from BrickLink downloads/API data: its terms forbid redistribution.**
 - **BrickLinkAPI**: `BrickLinkAPIClient` (actor) signs with `OAuth1` (one-legged, member's 4 tokens; 5,000 calls/day).
   Price guide naming trap: here `unit_quantity` = lots, `total_quantity` = items (the affiliate API is the reverse).
   `StoreAPIPriceGuideProvider` = 4 requests per price guide.

@@ -248,3 +248,10 @@ func resolveProtocolRelative(_ string: String?) -> URL? {
     guard let string, !string.isEmpty else { return nil }
     return URL(string: string.hasPrefix("//") ? "https:\(string)" : string)
 }
+
+/// Feedback rating (`POST /feedback`).
+public enum FeedbackRating: Int, Sendable {
+    case praise = 0
+    case neutral = 1
+    case complaint = 2
+}
