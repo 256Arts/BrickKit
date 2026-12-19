@@ -86,6 +86,7 @@ MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps
 - **BrickLinkAPIAccount**: `BrickLinkAPIAccountService` (actor): credential = JSON `BrickLinkCredentials`; orders list in/out ×
   filed, details cached per session until status/total change (address from `shipping.address`); store currency from orders.
   BrickLink's 400/403/409/422 explanations become `AccountError.refused(reason)`.
+- **BricksetWeb** (also exposed through BrickLinkWeb): `BricksetDeals.fetch(country:)` reads up to two Amazon deals pages via SwiftSoup. Only replace cached results on success.
 - **BrickLinkWeb**: `BrickLinkPage` loads pages in a hidden `WebPage` (bot challenge needs JS; cookies shared per session)
   and polls a script. `SalesHistoryStore` (catalogPG.asp, cached a day), `PartOutValue` (catalogPOV.asp, USD).
   Scraping is for data with no API; prices stay on price guide APIs.

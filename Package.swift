@@ -22,12 +22,16 @@ let package = Package(
         .executable(name: "brick-catalog", targets: ["brick-catalog"]),
         // BrickLink's official Store API (OAuth 1.0a, per-user keys).
         .library(name: "BrickLinkAPI", targets: ["BrickLinkAPI"]),
-        // bricklink.com pages with no API: sales history, part-out value.
+        // Web data with no API: BrickLink sales history and part-out value, Brickset retail deals.
         .library(name: "BrickLinkWeb", targets: ["BrickLinkWeb"]),
+        .library(name: "BricksetWeb", targets: ["BricksetWeb"]),
         // The app layer: workspace, documents, iCloud library, BrickLink account (over any `AccountService`), orders.
         .library(name: "BrickWorkspace", targets: ["BrickWorkspace"]),
         // A BrickWorkspace `AccountService` over BrickLink's official API (the member's own keys).
         .library(name: "BrickLinkAPIAccount", targets: ["BrickLinkAPIAccount"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/scinfu/SwiftSoup", from: "2.8.0"),
     ],
     targets: [
         .target(name: "BrickCore"),
@@ -36,7 +40,8 @@ let package = Package(
         .target(name: "BrickCatalogBuilder", dependencies: ["BrickCore"]),
         .executableTarget(name: "brick-catalog", dependencies: ["BrickCatalogBuilder", "BrickCatalog", "BrickCore"]),
         .target(name: "BrickLinkAPI", dependencies: ["BrickCore"]),
-        .target(name: "BrickLinkWeb", dependencies: ["BrickCore"]),
+        .target(name: "BricksetWeb", dependencies: ["SwiftSoup"]),
+        .target(name: "BrickLinkWeb", dependencies: ["BrickCore", "BricksetWeb"]),
         .target(name: "BrickWorkspace", dependencies: ["BrickCore", "BrickInventoryTools"]),
         .target(name: "BrickLinkAPIAccount", dependencies: ["BrickLinkAPI", "BrickWorkspace"]),
         .testTarget(name: "BrickCoreTests", dependencies: ["BrickCore"]),
@@ -45,6 +50,7 @@ let package = Package(
         .testTarget(name: "BrickCatalogBuilderTests", dependencies: ["BrickCatalogBuilder"]),
         .testTarget(name: "BrickLinkAPITests", dependencies: ["BrickLinkAPI"]),
         .testTarget(name: "BrickLinkWebTests", dependencies: ["BrickLinkWeb"]),
+        .testTarget(name: "BricksetWebTests", dependencies: ["BricksetWeb"]),
         .testTarget(name: "BrickLinkAPIAccountTests", dependencies: ["BrickLinkAPIAccount"]),
         .testTarget(name: "BrickWorkspaceTests", dependencies: ["BrickWorkspace"], resources: [.copy("Fixtures")]),
     ]
