@@ -35,6 +35,8 @@ public final class BrickLinkAccount {
     public private(set) var store = Remote<BrickLink.XMLImport>()
     /// Newest first. Loaded from the on-disk cache at `start()`.
     public private(set) var orders = Remote<[BrickLink.Order]>()
+    /// Coverage of the last successful range download this session, independent of single-order refreshes.
+    private var lastOrderRange: (dates: ClosedRange<BrickLink.Day>, updated: Date)?
     public private(set) var carts = Remote<[BrickLink.Cart]>()
     public private(set) var wantedLists = Remote<[BrickLink.WantedList]>()
     /// Feedback on orders, by order id, as last fetched (`feedback(for:)`) or left here.
@@ -135,6 +137,7 @@ public final class BrickLinkAccount {
         authenticationError = nil
         store = .init()
         orders = .init()
+        lastOrderRange = nil
         carts = .init()
         wantedLists = .init()
         orderFeedback = [:]
@@ -154,13 +157,49 @@ public final class BrickLinkAccount {
         try await update(\.store) { service, catalog in try await service.storeInventory(catalog: catalog) }
     }
 
+    /// BrickLink reports order dates in New York; the offline demo uses the device calendar.
+    public var orderDay: BrickLink.Day { BrickLink.Day(.now, in: isDemo ? .current : TimeZone(identifier: "America/New_York")!) }
+
+    /// A shorter period or a single-order refresh doesn't establish coverage of the whole view.
+    public func ordersUpdated(lastDays days: Int) -> Date? {
+        let today = orderDay
+        guard days > 0, let lastOrderRange, lastOrderRange.dates.contains(today.adding(days: 1 - days)),
+              lastOrderRange.dates.contains(today) else { return nil }
+        return lastOrderRange.updated
+    }
+
+    /// Analytics and the order list share a cache. Wait for any in-flight order query before
+    /// checking coverage, so a concurrent shorter download can't satisfy a longer request.
+    public func refreshOrders(lastDays days: Int, force: Bool = false) async throws {
+        while orders.isUpdating {
+            try Task.checkCancellation()
+            for await updating in Observations({ self.orders.isUpdating }) where !updating { break }
+        }
+        try Task.checkCancellation()
+        guard isSignedIn else { throw BrickLink.AccountError.notSignedIn }
+        guard features.contains(.receivedOrders) || features.contains(.placedOrders) else { throw BrickLink.AccountError.unsupported }
+        if !force, let updated = ordersUpdated(lastDays: days), updated.timeIntervalSinceNow > -15 * 60 { return }
+        try await updateOrders(.lastDays(days))
+    }
+
     /// Downloads the orders matching `query` and merges them into `orders`.
     @discardableResult
     public func updateOrders(_ query: BrickLink.OrderQuery = .lastDays(60)) async throws -> [BrickLink.Order] {
-        try await update(\.orders) { [orders] service, catalog in
+        let joining = orders.isUpdating
+        let today = orderDay
+        let result = try await update(\.orders) { [orders] service, catalog in
             let fetched = try await service.orders(query, catalog: catalog)
             return Self.merge(fetched, into: orders.value ?? [])
         }
+        if !joining, let updated = orders.lastUpdated {
+            switch query {
+            case let .dates(from, to) where from <= to: lastOrderRange = (from...to, updated)
+            case let .lastDays(days) where days > 0:
+                lastOrderRange = (today.adding(days: 1 - days)...today, updated)
+            default: break
+            }
+        }
+        return result
     }
 
     /// Downloads the list of shopping carts (`Carts`).

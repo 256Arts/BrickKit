@@ -19,7 +19,7 @@ import Foundation
         let changes = Dictionary(grouping: plan.allocations, by: \.buildIndex)
         for (index, document) in documents.enumerated() {
             guard let allocations = changes[index] else { continue }
-            document.modify(String(localized: "Distribute Order")) { inventory in
+            document.modify(String(localized: "Put Away Parts")) { inventory in
                 for allocation in allocations {
                     inventory.lots[allocation.lotIndex].have += allocation.quantity
                 }
@@ -58,7 +58,7 @@ import Foundation
 
     private struct StalePreview: LocalizedError {
         var errorDescription: String? {
-            String(localized: "A build changed or is no longer available. Review the distribution again.")
+            String(localized: "A build changed or is no longer available. Preview the changes again.")
         }
     }
 }
