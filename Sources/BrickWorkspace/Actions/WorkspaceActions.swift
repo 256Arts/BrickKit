@@ -147,7 +147,7 @@ public struct WorkspaceActions {
     }
 
     /// The document of `id` once it has loaded. A BrickLink inventory without a working copy is downloaded first.
-    func document(_ id: InventoryID) async throws -> InventoryDocument {
+    public func document(_ id: InventoryID) async throws -> InventoryDocument {
         var id = id
         if case let .brickLink(source) = id, workspace.brickLinkCopies[source] == nil {
             id = try await workspace.open(source)
