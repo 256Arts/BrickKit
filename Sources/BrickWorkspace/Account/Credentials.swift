@@ -19,14 +19,16 @@ extension BrickLink {
 
     /// The credential as an iCloud Keychain item, so every device signed in to the same Apple Account
     /// shares it. Without the keychain entitlement (unsigned builds, `swift test`) it falls back to a
-    /// local item.
+    /// local item. With `synchronizes: false` require the data protection keychain and never sync.
     public struct KeychainCredentialStore: CredentialStore {
         public let service: String
         public let account: String
+        private let synchronizes: Bool
 
-        public init(service: String = "BrickLink", account: String = "credential") {
+        public init(service: String = "BrickLink", account: String = "credential", synchronizes: Bool = true) {
             self.service = service
             self.account = account
+            self.synchronizes = synchronizes
         }
 
         private var baseQuery: [CFString: Any] {
@@ -37,8 +39,9 @@ extension BrickLink {
         /// keychain).
         private var queries: [[CFString: Any]] {
             var synced = baseQuery
-            synced[kSecAttrSynchronizable] = kSecAttrSynchronizableAny
             synced[kSecUseDataProtectionKeychain] = true
+            guard synchronizes else { return [synced] }
+            synced[kSecAttrSynchronizable] = kSecAttrSynchronizableAny
             return [synced, baseQuery]
         }
 
@@ -48,7 +51,7 @@ extension BrickLink {
                 query[kSecMatchLimit] = kSecMatchLimitOne
                 var result: CFTypeRef?
                 let status = SecItemCopyMatching(query as CFDictionary, &result)
-                if status == errSecItemNotFound || status == errSecMissingEntitlement { continue }
+                if status == errSecItemNotFound || (synchronizes && status == errSecMissingEntitlement) { continue }
                 guard status == errSecSuccess else { throw KeychainError(status: status) }
                 return (result as? Data).map { String(decoding: $0, as: UTF8.self) }
             }
@@ -58,7 +61,7 @@ extension BrickLink {
         public func setCredential(_ token: String?) throws {
             for query in queries {
                 let status = SecItemDelete(query as CFDictionary)
-                guard [errSecSuccess, errSecItemNotFound, errSecMissingEntitlement].contains(status) else {
+                guard status == errSecSuccess || status == errSecItemNotFound || (synchronizes && status == errSecMissingEntitlement) else {
                     throw KeychainError(status: status)
                 }
             }
@@ -66,7 +69,14 @@ extension BrickLink {
 
             var item = baseQuery
             item[kSecValueData] = Data(token.utf8)
-            item[kSecAttrLabel] = "BrickLink sign-in"
+            item[kSecAttrLabel] = "\(service) sign-in"
+            if !synchronizes {
+                item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+                item[kSecUseDataProtectionKeychain] = true
+                let status = SecItemAdd(item as CFDictionary, nil)
+                guard status == errSecSuccess else { throw KeychainError(status: status) }
+                return
+            }
             item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
             var synced = item
             synced[kSecAttrSynchronizable] = true

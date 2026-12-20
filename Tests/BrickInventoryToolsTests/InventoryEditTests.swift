@@ -161,6 +161,7 @@ private func inventory(_ lots: BrickLink.Lot...) -> (BrickLink.Inventory, Set<Br
             .editText(field: .comments, operation: .add(tags: "new"), lots: [id]),
             .set(values: [.status(to: .extra), .markerColor(to: nil), .color(to: .any)], lots: [id]),
             .add(lots: [marked], consolidatingWith: .init([.price: .average])),
+            .moveToLocation(lots: [id], to: "Room 2, A", quantity: 1),
             .consolidate(lots: [id], into: .picked(lots: [id]), policy: .combining, keepEmptyLots: true),
             .partOut(lots: [id], options: .init(quantity: 2, inclusions: [.extras, .box])),
             .spreadCost(amount: 10, lots: [id], share: .weight),

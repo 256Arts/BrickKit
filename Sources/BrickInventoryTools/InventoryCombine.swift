@@ -5,15 +5,28 @@ import Foundation
 // `MergePolicy` settle their fields, and add up the item counts themselves.
 
 extension BrickLink.Inventory {
-    /// The groups of lots among `ids` that share a match key, each in the order given (repeats dropped), ordered by
+    /// In a collection, the quantities in two drawers are independent even if the stock is identical.
+    private struct ConsolidationKey: Hashable {
+        let stock: BrickLink.Lot.MatchKey
+        let location: String?
+
+        init?(_ lot: BrickLink.Lot, byLocation: Bool) {
+            guard let stock = lot.matchKey else { return nil }
+            self.stock = stock
+            location = byLocation ? lot.collectionLocation : nil
+        }
+    }
+
+    /// The groups of lots among `ids` that share a consolidation key, each in the order given (repeats dropped), ordered by
     /// their first lot; lots with nothing to combine with are left out. Show these to pick destinations.
     public func consolidationGroups(_ ids: [BrickLink.Lot.ID]) -> [[BrickLink.Lot.ID]] {
         let byID = Dictionary(lots.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var seen = Set<BrickLink.Lot.ID>()
-        var order: [BrickLink.Lot.MatchKey] = []
-        var groups: [BrickLink.Lot.MatchKey: [BrickLink.Lot.ID]] = [:]
+        let byLocation = purpose == .collection
+        var order: [ConsolidationKey] = []
+        var groups: [ConsolidationKey: [BrickLink.Lot.ID]] = [:]
         for id in ids where seen.insert(id).inserted {
-            guard let key = byID[id]?.matchKey else { continue }
+            guard let lot = byID[id], let key = ConsolidationKey(lot, byLocation: byLocation) else { continue }
             if groups[key] == nil { order.append(key) }
             groups[key, default: []].append(id)
         }
@@ -30,13 +43,16 @@ extension BrickLink.Inventory {
     // MARK: Edits
 
     mutating func add(_ newLots: [BrickLink.Lot], consolidatingWith policy: BrickLink.MergePolicy?) -> Edit.Result {
-        var lastIndex: [BrickLink.Lot.MatchKey: Int] = [:]
+        let byLocation = policy != nil && purpose == .collection
+        var policy = policy
+        var lastIndex: [ConsolidationKey: Int] = [:]
+        if byLocation { policy?[.remarks] = .keep }
         if policy != nil {
-            for (i, lot) in lots.enumerated() { if let key = lot.matchKey { lastIndex[key] = i } }
+            for (i, lot) in lots.enumerated() { if let key = ConsolidationKey(lot, byLocation: byLocation) { lastIndex[key] = i } }
         }
         var inserted: [BrickLink.Lot.ID] = [], combinedInto = Set<BrickLink.Lot.ID>()
         for lot in newLots.map(Self.prepareNew) {
-            let key = lot.matchKey
+            let key = policy == nil ? nil : ConsolidationKey(lot, byLocation: byLocation)
             if let policy, let key, let i = lastIndex[key] {
                 Self.absorb(lot, into: &lots[i], policy: policy)
                 combinedInto.insert(lots[i].id)
@@ -51,6 +67,8 @@ extension BrickLink.Inventory {
 
     mutating func consolidate(_ ids: [BrickLink.Lot.ID], into destination: BrickLink.ConsolidationDestination,
                               policy: BrickLink.MergePolicy, keepEmptyLots: Bool) -> Edit.Result {
+        var policy = policy
+        if purpose == .collection { policy[.remarks] = .keep }
         let position = Dictionary(lots.indices.map { (lots[$0].id, $0) }, uniquingKeysWith: { a, _ in a })
         let before = lots
         var removed = Set<BrickLink.Lot.ID>()
@@ -141,6 +159,7 @@ extension BrickLink.Inventory {
     }
 
     mutating func partOut(_ ids: Set<BrickLink.Lot.ID>, options: BrickLink.PartOutOptions) -> Edit.Result {
+        let keepsLocation = purpose == .collection
         var result: [BrickLink.Lot] = [], inserted: [BrickLink.Lot.ID] = []
         var replaced = 0, skipped = 0
         for lot in lots {
@@ -154,7 +173,11 @@ extension BrickLink.Inventory {
             lotOptions.quantity = lot.quantity
             lotOptions.condition = lot.condition
             lotOptions.status = lot.status
-            let parts = item.partOut(color: lot.color, options: lotOptions).map(Self.prepareNew)
+            let parts = item.partOut(color: lot.color, options: lotOptions).map {
+                var part = Self.prepareNew($0)
+                if keepsLocation { part.remarks = lot.remarks }
+                return part
+            }
             result += parts
             inserted += parts.map(\.id)
             replaced += 1

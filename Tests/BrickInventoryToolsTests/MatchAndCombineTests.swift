@@ -159,6 +159,110 @@ private func lot(_ id: String = "3001", color: UInt32 = 1, quantity: Int = 1, pr
     }
 }
 
+@Suite struct CollectionLocationTests {
+    @Test func splitPreservesTotalsAndRoundTripsThroughBSX() throws {
+        var source = lot(quantity: 10, price: 1.25, remarks: "A, B")
+        source.have = 6
+        source.lotID = 123
+        source.cost = 0.5
+        source.customWeight = 1.5
+        source.comments = "Keep & sort"
+        source.condition = .any
+        var inventory = BrickLink.Inventory(lots: [source])
+        inventory.purpose = .collection
+        let totals = inventory.statistics
+        let result = try inventory.apply(.moveToLocation(lots: [source.id], to: "  C | D  ", quantity: 4))
+        #expect(result.changedLots == 2)
+        #expect(inventory.lots.map(\.id) == [source.id] + result.insertedLots)
+        #expect(inventory.lots.map(\.lotID) == [123, 0])
+        #expect(inventory.differenceBase == [source.id: source])
+        #expect(inventory.addedLots.map(\.id) == result.insertedLots)
+
+        let reopened = try BrickLink.Inventory(bsx: inventory.bsxData(changelogID: 0), catalog: nil)
+        for copy in [inventory, reopened] {
+            #expect(copy.recordedPurpose == .collection)
+            #expect(copy.lots.map(\.quantity) == [6, 4])
+            #expect(copy.lots.map(\.have) == [2, 4])
+            #expect(copy.lots.map(\.remarks) == ["A, B", "C | D"])
+            #expect(copy.lots.flatMap { $0.locations(for: .collection, separator: " | ") } == ["A, B", "C | D"])
+            #expect(copy.lots.allSatisfy { $0.condition == .any && $0.comments == source.comments })
+            #expect(copy.statistics.items == totals.items)
+            #expect(copy.statistics.cost == totals.cost)
+            #expect(copy.statistics.value == totals.value)
+            #expect(copy.statistics.weight == totals.weight)
+        }
+    }
+
+    @Test func wholeAndBatchMovesKeepIdentitiesAndNeverMerge() throws {
+        let a = lot(quantity: 2, remarks: "A"), b = lot(quantity: 3, remarks: "B")
+        var inventory = BrickLink.Inventory(lots: [a, b])
+        #expect(try inventory.apply(.moveToLocation(lots: [a.id], to: " A ", quantity: 1)).isEmpty)
+        try inventory.apply(.moveToLocation(lots: [a.id], to: "B", quantity: 2))
+        #expect(inventory.lots.map(\.collectionLocation) == ["B", "B"])
+        try inventory.apply(.moveToLocation(lots: [a.id, b.id], to: ""))
+        #expect(inventory.lots.map(\.id) == [a.id, b.id])
+        #expect(inventory.lots.map(\.quantity) == [2, 3])
+        #expect(inventory.lots.allSatisfy { $0.locations(for: .collection).isEmpty })
+    }
+
+    @Test func invalidMovesAreAtomic() {
+        let a = lot(quantity: 3), b = lot(quantity: 3)
+        var inventory = BrickLink.Inventory(lots: [a, b])
+        for quantity in [-1, 0, 4] {
+            #expect(throws: BrickLink.InventoryEditError.invalidMoveQuantity) {
+                try inventory.apply(.moveToLocation(lots: [a.id], to: "A", quantity: quantity))
+            }
+        }
+        #expect(throws: BrickLink.InventoryEditError.invalidMoveQuantity) {
+            try inventory.apply(.moveToLocation(lots: [a.id, b.id], to: "A", quantity: 2))
+        }
+        #expect(throws: BrickLink.InventoryEditError.invalidLocationMove) {
+            try inventory.apply(.moveToLocation(lots: [a.id, UUID()], to: "A"))
+        }
+        #expect(inventory.lots == [a, b])
+    }
+
+    @Test func consolidationAndAddRespectLocationAndCondition() throws {
+        let a = lot(remarks: "A, B"), same = lot(remarks: " A, B "), b = lot(remarks: "B")
+        var unknown = lot(remarks: "B")
+        unknown.condition = .any
+        var inventory = BrickLink.Inventory(lots: [a, b, same, unknown])
+        let ids = inventory.lots.map(\.id)
+        #expect(inventory.consolidationGroups(ids) == [[a.id, same.id]])
+        try inventory.apply(.consolidate(lots: ids, into: .firstGiven, policy: .combining))
+        #expect(inventory.lots.map(\.quantity) == [2, 1, 1])
+        try inventory.apply(.add(lots: [b, lot(), lot(remarks: "A"), lot()], consolidatingWith: .combining))
+        #expect(inventory.lots.map(\.quantity) == [2, 2, 1, 2, 1])
+        #expect(inventory.lots.map(\.remarks) == ["A, B", "B", "B", "", "A"])
+    }
+
+    @Test func unmatchedImportsNeverConsolidate() throws {
+        let local = lot(remarks: "A")
+        var external = local.duplicated()
+        var raw = local.reference.raw
+        raw.sourceCatalog = "Other catalog"
+        external.reference = .unresolved(raw)
+        #expect(external.matchKey == nil)
+        var inventory = BrickLink.Inventory(lots: [local])
+        try inventory.apply(.add(lots: [external, external], consolidatingWith: .combining))
+        #expect(inventory.lots.map(\.quantity) == [1, 1, 1])
+        #expect(inventory.consolidationGroups(inventory.lots.map(\.id)).isEmpty)
+    }
+
+    @Test func storeKeepsMultiLocationBehavior() throws {
+        let a = lot(remarks: "A, B"), b = lot(remarks: "C")
+        var store = BrickLink.Inventory(lots: [a, b])
+        store.purpose = .store
+        #expect(throws: BrickLink.InventoryEditError.invalidLocationMove) {
+            try store.apply(.moveToLocation(lots: [a.id], to: "D"))
+        }
+        try store.apply(.consolidate(lots: [a.id, b.id], into: .firstGiven, policy: .combining))
+        try store.apply(.add(lots: [lot(remarks: "D")], consolidatingWith: .combining))
+        #expect(store.lots.map(\.quantity) == [3])
+        #expect(store.lots[0].locations(for: .store) == ["A", "B", "C", "D"])
+    }
+}
+
 @Suite struct CombiningEditTests {
     @Test func addConsolidatesIntoTheLastMatch() throws {
         let a = lot(quantity: 2, price: 1), b = lot(quantity: 3, price: 1)

@@ -115,6 +115,22 @@ import Testing
         #expect(summary(assembly.partOut(options: .init())) == ["973/0×1", "3001/11×2"])
     }
 
+    @Test func partOutKeepsEachCollectionLocationButNotStoreRemarks() throws {
+        var first = BrickLink.Lot(item: set, color: Self.catalog.color(id: 0))
+        first.quantity = 1
+        first.collectionLocation = "A, B"
+        var second = first.duplicated()
+        second.collectionLocation = "C"
+        let edit = BrickLink.InventoryEdit.partOut(lots: [first.id, second.id], options: .init())
+        var collection = BrickLink.Inventory(lots: [first, second])
+        var store = collection
+        store.purpose = .store
+        try collection.apply(edit)
+        try store.apply(edit)
+        #expect(collection.lots.map(\.collectionLocation) == ["A, B", "A, B", "A, B", "A, B", "C", "C", "C", "C"])
+        #expect(store.lots.count == 8 && store.lots.allSatisfy { $0.remarks.isEmpty })
+    }
+
     @Test func nothingToPartOut() {
         #expect(Self.catalog.item(typeID: "P", id: "3001")!.partOut(options: .init()).isEmpty)
         #expect(set.partOut(options: .init(quantity: 0)).isEmpty)

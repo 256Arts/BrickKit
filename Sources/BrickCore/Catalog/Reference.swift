@@ -19,6 +19,8 @@ extension BrickLink {
     /// An item and color exactly as a file or service named them, kept so something the catalog can't (yet)
     /// resolve survives a round trip.
     public struct RawReference: Hashable, Sendable {
+        /// An unmatched external identifier must never be resolved as a BrickLink ID, even on reopen.
+        public var sourceCatalog: String?
         public var itemTypeID: Character?
         public var itemID = ""
         public var itemName = ""

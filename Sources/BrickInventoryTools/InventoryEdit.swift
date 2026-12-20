@@ -33,10 +33,13 @@ extension BrickLink {
         case remove(lots: Set<Lot.ID>)
         /// Places a copy after each lot.
         case duplicate(lots: Set<Lot.ID>)
+        /// Relocates whole collection lots, or a positive quantity from one lot. A partial move
+        /// creates a separate lot; even at a shared destination we never discard lot-specific data.
+        case moveToLocation(lots: Set<Lot.ID>, to: String, quantity: Int? = nil)
 
         // MARK: Combining
 
-        /// Combines the lots among `lots` that are the same stock (`Lot.matchKey`) into one lot per group.
+        /// Combines lots of the same stock (`Lot.matchKey`), within each location for collections.
         case consolidate(lots: [Lot.ID], into: ConsolidationDestination, policy: MergePolicy, keepEmptyLots: Bool = false)
         /// Merges fields from matching `sources` into `lots` (all lots for `nil`); quantities stay.
         case copyFields(from: [Lot], policy: MergePolicy, lots: Set<Lot.ID>? = nil)
@@ -133,6 +136,8 @@ extension BrickLink {
         case notDivisible(LotField, lots: Int, divisor: Int)
         case invalidAmount(Double)
         case invalidExchangeRate(String)
+        case invalidLocationMove
+        case invalidMoveQuantity
 
         public var errorDescription: String? {
             switch self {
@@ -148,6 +153,10 @@ extension BrickLink {
                 String(localized: "\(amount.formatted()) isn’t a valid amount.")
             case let .invalidExchangeRate(code):
                 String(localized: "The exchange rate to \(code) isn’t valid.")
+            case .invalidLocationMove:
+                String(localized: "Select lots in a collection to move them to another location.")
+            case .invalidMoveQuantity:
+                String(localized: "Choose a quantity between 1 and the number of items in a single lot.")
             }
         }
     }
@@ -203,6 +212,7 @@ extension BrickLink.InventoryEdit {
         case let .insert(lots, _): lots.count == 1 ? String(localized: "Add Lot") : String(localized: "Add Lots")
         case let .remove(ids): ids.count == 1 ? String(localized: "Delete Lot") : String(localized: "Delete Lots")
         case let .duplicate(ids): ids.count == 1 ? String(localized: "Duplicate Lot") : String(localized: "Duplicate Lots")
+        case .moveToLocation: String(localized: "Move to Location")
         case .consolidate: String(localized: "Consolidate Lots")
         case .copyFields: String(localized: "Copy Fields")
         case .subtract: String(localized: "Subtract Items")
@@ -268,6 +278,8 @@ extension BrickLink.Inventory {
                 return [lot, copy]
             }
             return Edit.Result(changedLots: copies.count, insertedLots: copies)
+        case let .moveToLocation(ids, destination, quantity):
+            return try moveToLocation(ids, to: destination, quantity: quantity)
         case let .consolidate(ids, destination, policy, keepEmptyLots):
             return consolidate(ids, into: destination, policy: policy, keepEmptyLots: keepEmptyLots)
         case let .copyFields(sources, policy, ids):
@@ -289,6 +301,36 @@ extension BrickLink.Inventory {
             self = copy
             return result
         }
+    }
+
+    private mutating func moveToLocation(_ ids: Set<BrickLink.Lot.ID>, to destination: String, quantity: Int?) throws -> Edit.Result {
+        guard purpose == .collection else { throw EditError.invalidLocationMove }
+        let indices = lots.indices.filter { ids.contains(lots[$0].id) }
+        guard indices.count == ids.count else { throw EditError.invalidLocationMove }
+        let location = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let quantity {
+            guard indices.count == 1, let i = indices.first, quantity > 0, quantity <= lots[i].quantity else {
+                throw EditError.invalidMoveQuantity
+            }
+            guard lots[i].collectionLocation != location else { return Edit.Result() }
+            if quantity < lots[i].quantity {
+                var moved = lots[i].duplicated()
+                moved.collectionLocation = location
+                moved.quantity = quantity
+                // Have can survive a change of purpose. Transfer on-hand units, not a copy of the count.
+                moved.have = min(moved.have, quantity)
+                lots[i].quantity -= quantity
+                lots[i].have -= moved.have
+                lots.append(moved)
+                return Edit.Result(changedLots: 2, insertedLots: [moved.id])
+            }
+        }
+        var changed = 0
+        for i in indices where lots[i].collectionLocation != location {
+            lots[i].collectionLocation = location
+            changed += 1
+        }
+        return Edit.Result(changedLots: changed)
     }
 
     /// Runs `change` on each lot in `ids` (in inventory order) and counts the lots it changed.

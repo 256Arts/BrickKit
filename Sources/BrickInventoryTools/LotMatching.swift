@@ -3,7 +3,8 @@ import Foundation
 
 extension BrickLink.Lot {
     /// What makes two lots the same stock, so one can stand in for the other: consolidating, adding with
-    /// consolidation, copying fields, subtracting and parting out all match lots by this key and nothing else.
+    /// consolidation, copying fields, subtracting and parting out all match lots by this key. Collection
+    /// consolidation also requires the same physical location.
     ///
     /// The key is built from BrickLink ids rather than catalog handles, so it means the same thing across
     /// catalogs and for unresolved lots. It covers what a buyer or a set inventory would tell apart: the item,
@@ -80,9 +81,11 @@ extension BrickLink.Lot {
         }
     }
 
-    /// The lot's match key; `nil` for a lot that doesn't name an item, which matches nothing.
+    /// A missing item or unmapped external identifier matches nothing. In particular a foreign
+    /// identifier can happen to be identical to the BrickLink ID of unrelated stock.
     public var matchKey: MatchKey? {
         guard !itemID.isEmpty else { return nil }
+        if case let .unresolved(raw) = reference, raw.sourceCatalog != nil { return nil }
         let color: MatchKey.ColorKey = colorChoice == .any ? .any : .id(colorID)
         let role: MatchKey.Role = counterPart ? .counterpart : alternate ? .alternate(group: alternateID) : .regular
         return MatchKey(itemTypeID: itemTypeID, itemID: itemID, color: color, condition: condition,

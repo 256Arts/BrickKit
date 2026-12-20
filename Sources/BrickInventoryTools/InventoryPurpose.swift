@@ -2,8 +2,7 @@ import BrickCore
 import Foundation
 
 extension BrickLink {
-    /// What an inventory is for. It only changes defaults — which columns, inspector fields, actions and
-    /// totals the app shows first — never what an inventory can hold or do.
+    /// What an inventory is for. Controls display defaults and the interpretation of storage locations.
     public enum InventoryPurpose: String, CaseIterable, Codable, Hashable, Sendable {
         /// The BrickLink store, or lots being prepared for uploading to it.
         case store = "Store"

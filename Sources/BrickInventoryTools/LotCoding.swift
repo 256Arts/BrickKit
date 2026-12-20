@@ -8,7 +8,7 @@ import Foundation
 
 extension BrickLink.Lot: Codable {
     private enum CodingKeys: String, CodingKey {
-        case id, itemType, itemID, itemName, itemTypeName, categoryID, categoryName, color, colorName
+        case id, sourceCatalog, itemType, itemID, itemName, itemTypeName, categoryID, categoryName, color, colorName
         case status, condition, subCondition, quantity, have, bulkQuantity, price, tierPrices, sale, cost
         case comments, remarks, retain, stockroom, reserved, lotID, alternate, alternateID, counterPart
         case markerText, markerColor, dateAdded, dateLastSold, customWeight
@@ -19,6 +19,7 @@ extension BrickLink.Lot: Codable {
         func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) throws -> T { try c.decodeIfPresent(T.self, forKey: key) ?? fallback }
 
         var raw = BrickLink.RawReference()
+        raw.sourceCatalog = try c.decodeIfPresent(String.self, forKey: .sourceCatalog)
         raw.itemTypeID = try c.decodeIfPresent(String.self, forKey: .itemType)?.first
         raw.itemID = try value(.itemID, raw.itemID)
         raw.itemName = try value(.itemName, raw.itemName)
@@ -76,6 +77,7 @@ extension BrickLink.Lot: Codable {
             try put(raw.colorID, none.colorID, .color)
         }
         if !reference.isResolved {
+            try c.encodeIfPresent(raw.sourceCatalog, forKey: .sourceCatalog)
             try put(raw.itemName, none.itemName, .itemName)
             try put(raw.itemTypeName, none.itemTypeName, .itemTypeName)
             try put(raw.categoryID, none.categoryID, .categoryID)

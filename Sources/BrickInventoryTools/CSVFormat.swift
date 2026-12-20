@@ -295,7 +295,7 @@ extension BrickLink.CSV {
         (.field(.remarks), "Remarks"),
     ]
 
-    static func exportText(_ column: Column, of lot: BrickLink.Lot) -> String {
+    static func exportText(_ column: Column, of lot: BrickLink.Lot, purpose: BrickLink.InventoryPurpose) -> String {
         switch column {
         case .ignore, .elementID: ""
         case .colorID: String(lot.colorID)
@@ -305,7 +305,7 @@ extension BrickLink.CSV {
             case .itemID: lot.itemID
             case .description: lot.itemName
             case .color: lot.colorName
-            case .condition: lot.condition == .used ? "U" : "N"
+            case .condition: purpose == .collection && lot.condition == .any ? "" : lot.condition == .used ? "U" : "N"
             case .quantity: String(lot.quantity)
             case .have: String(lot.have)
             case .bulk: String(lot.bulkQuantity)
@@ -331,8 +331,9 @@ extension BrickLink.Inventory {
     /// The lots as CSV (CRLF line ends), with a header `CSV.columns(forHeader:)` maps back to the same columns.
     public func csv() -> String {
         typealias CSV = BrickLink.CSV
+        let purpose = self.purpose
         let lines = [CSV.exportColumns.map { CSV.quoted($0.header) }]
-            + lots.map { lot in CSV.exportColumns.map { CSV.quoted(CSV.exportText($0.column, of: lot)) } }
+            + lots.map { lot in CSV.exportColumns.map { CSV.quoted(CSV.exportText($0.column, of: lot, purpose: purpose)) } }
         return lines.map { $0.joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"
     }
 }

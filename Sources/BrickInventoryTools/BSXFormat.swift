@@ -51,6 +51,8 @@ struct BSXField: Sendable {
     }
 
     static let all: [Self] = [
+        .value("SourceCatalog", omittedWhen: { $0.reference.raw.sourceCatalog == nil }, { $0.reference.raw.sourceCatalog ?? "" },
+               read: { draft, text in draft.reference { $0.sourceCatalog = text.isEmpty ? nil : text } }),
         .value("ItemID", { $0.itemID }, read: { draft, text in draft.reference { $0.itemID = text } }),
         .value("ItemTypeID", { $0.itemTypeID.map(String.init) ?? "" }, read: { draft, text in draft.reference { $0.itemTypeID = FieldText.itemType(text) } }),
         .value("ColorID", { String($0.colorID) }, read: { draft, text in

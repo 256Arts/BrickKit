@@ -71,6 +71,7 @@ extension BrickLink.Catalog {
     public func resolution(of raw: BrickLink.RawReference, asOf snapshot: BrickLink.ChangelogSnapshot = .unknown,
                            allowsAnyColor: Bool = false) -> BrickLink.Resolution {
         var resolution = BrickLink.Resolution()
+        guard raw.sourceCatalog == nil else { return resolution }
         (resolution.item, resolution.itemWasCorrected) = resolveItem(raw, snapshot) ?? (nil, false)
         (resolution.color, resolution.colorWasCorrected) = resolveColor(raw, item: resolution.item, snapshot, allowsAnyColor) ?? (nil, false)
         return resolution

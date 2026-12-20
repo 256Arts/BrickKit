@@ -64,6 +64,19 @@ extension BrickLink.Lot {
 
     // MARK: Storage locations
 
+    /// A collection lot is one physical pile. The entire remarks field names its location, even
+    /// when the name contains a tag separator. An empty name means No Location.
+    public var collectionLocation: String {
+        get { remarks.trimmingCharacters(in: .whitespacesAndNewlines) }
+        set { remarks = newValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    public func locations(for purpose: BrickLink.InventoryPurpose, separator: String = Self.tagSeparator) -> [String] {
+        guard purpose == .collection else { return locations(separator: separator) }
+        let location = collectionLocation
+        return location.isEmpty ? [] : [location]
+    }
+
     /// The storage locations recorded as tags in the remarks, without repeats.
     public func locations(separator: String = Self.tagSeparator) -> [String] {
         Self.tags(in: remarks, separator: separator).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }

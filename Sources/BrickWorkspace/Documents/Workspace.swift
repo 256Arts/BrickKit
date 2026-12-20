@@ -9,6 +9,7 @@ public final class Workspace {
     public let library: Library
     public let recents: RecentFiles
     public let account: BrickLinkAccount
+    public let brickOwl = BrickOwlConnection()
     /// Item pictures, shared by every window.
     public let pictures: BrickLink.PictureCache
     /// Currency rates for converting inventories and price guide prices.
@@ -19,6 +20,8 @@ public final class Workspace {
     /// Created on first use and kept for the session (documents are small; undo history survives
     /// switching away and back).
     @ObservationIgnored var documents: [InventoryID: InventoryDocument] = [:]
+    /// Avoid rereading every closed library file for each sidebar refresh/autosave.
+    @ObservationIgnored var libraryPurposes: [Library.Item: BrickLink.InventoryPurpose] = [:]
     /// Where BrickLink working copies live (`Workspace+BrickLink.swift`).
     public let brickLinkFolderURL: URL
     /// The BrickLink working copies, by source.
@@ -111,7 +114,7 @@ public final class Workspace {
     public func fillCatalogGaps(in document: InventoryDocument) {
         guard let catalogGapFiller, account.isSignedIn, !account.isDemo, document.state == .ready,
               let catalog = catalog.catalog, gapTasks[document.id] == nil else { return }
-        let lots = document.inventory.lots.filter { !$0.reference.isResolved }
+        let lots = document.inventory.lots.filter { !$0.reference.isResolved && $0.reference.raw.sourceCatalog == nil }
         guard !lots.isEmpty else { return }
         let id = document.id
         gapTasks[id] = Task { [weak self, weak document] in

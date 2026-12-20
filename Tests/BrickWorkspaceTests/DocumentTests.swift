@@ -94,6 +94,32 @@ final class TemporaryFolder {
         #expect(!document.canRedo)
     }
 
+    @Test func collectionMovesAreSingleUndoSteps() async throws {
+        let folder = try TemporaryFolder()
+        let document = try await openFixture("imported.bsx", in: folder)
+        document.setPurpose(.collection)
+        document.undoManager.removeAllActions()
+        let original = document.inventory.lots
+        let first = try #require(original.first)
+        let split = BrickLink.InventoryEdit.moveToLocation(lots: [first.id], to: "B", quantity: 5)
+        try document.apply(split)
+        let moved = document.inventory.lots
+        #expect(moved.count == original.count + 1)
+        #expect(document.undoActionName == split.actionName)
+        document.undo()
+        #expect(document.inventory.lots == original && !document.canUndo)
+        document.redo()
+        #expect(document.inventory.lots == moved)
+
+        let ids = Set(moved.map(\.id))
+        try document.apply(.moveToLocation(lots: ids, to: "C"))
+        let revision = document.revision
+        try document.apply(.moveToLocation(lots: ids, to: "C"))
+        #expect(document.revision == revision)
+        document.undo()
+        #expect(document.inventory.lots == moved)
+    }
+
     @Test func savesAndReloads() async throws {
         let folder = try TemporaryFolder()
         let document = try await openFixture("edited.bsx", in: folder)

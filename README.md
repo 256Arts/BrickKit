@@ -9,7 +9,8 @@ Swift packages for LEGO® apps built on BrickLink data, for iPhone, iPad, Mac an
 | **BrickCatalog** | `PublishedCatalogSource`: downloads our published catalog | BrickCore |
 | **BrickLinkAPI** | BrickLink's official Store API (OAuth 1.0a with the member's own keys): catalog, price guides (`StoreAPIPriceGuideProvider`), store inventory, orders | BrickCore |
 | **BrickLinkWeb** | bricklink.com pages with no API, read in a hidden `WebPage`: monthly sales history, part-out value; a browser-like `HTMLFetcher` | BrickCore |
-| **BrickWorkspace** | The app layer: `Workspace` (iCloud library, documents with undo, BrickLink working copies), `BrickLinkAccount` over any `AccountService` (+ an offline demo), orders and fulfillment, pick progress, the action layer, App Intents and a local MCP server | BrickCore, BrickInventoryTools |
+| **BrickOwl** | Read-only personal collection request and explicit field mapping | BrickCore, BrickInventoryTools |
+| **BrickWorkspace** | The app layer: `Workspace` (iCloud library, documents with undo, BrickLink working copies), `BrickLinkAccount` over any `AccountService` (+ an offline demo), orders and fulfillment, pick progress, the action layer, App Intents and a local MCP server | BrickCore, BrickInventoryTools, BrickOwl |
 | **BrickLinkAPIAccount** | `BrickLinkAPIAccountService`: a BrickWorkspace account over the official Store API (store inventory, orders) | BrickLinkAPI, BrickWorkspace |
 
 Apps pick their data sources: a `CatalogStore` takes any `CatalogSource`, a `PriceGuideCache` any `PriceGuideProvider`.
@@ -21,6 +22,20 @@ let priceGuides = BrickLink.PriceGuideCache(provider: StoreAPIPriceGuideProvider
 ```
 
 Run `swift test`.
+
+## Collection imports
+
+`BrickLink.CollectionImport.preview` recognizes Rebrickable `Set Number,Quantity,Includes Spares,Inventory ID`
+and `Part,Color,Quantity` exports. Brickset sets use `Number` + `Variant` and `QtyOwned`, not the public
+`OwnCount`; figures use `MinifigNumber` and `QtyOwnedLoose`. Use `confirmedLists` to require a decision
+on potentially aggregate quantities. A missing condition is `.any` (BSX `X`). An unresolved external
+reference keeps its source and IDs and is excluded from stock matching until corrected.
+
+Offline item and color identifiers come from [Rebrickable's downloads](https://rebrickable.com/downloads/).
+Refresh with `python3 Scripts/generate-rebrickable-mapping.py`. The tests link to public examples of the
+CSV headers and use synthetic quantities. [Brick Owl](https://www.brickowl.com/api_docs) tests use
+model rows, not a purported success fixture. The client accepts root or named arrays of records and
+requires the caller to select the BOID and quantity fields. It never writes to the provider.
 
 ## License
 

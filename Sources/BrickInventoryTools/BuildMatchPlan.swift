@@ -19,6 +19,19 @@ extension BrickLink {
         /// A build's specific colors come before its any-color requests. Condition and price aren't
         /// assembly requirements. The purchase's `have` tracks receipt, not previous allocations.
         public init(order: [Lot], builds: [[Lot]]) {
+            let (allocations, remaining) = Self.allocate(order: order, builds: builds)
+            self.allocations = allocations
+            leftovers = order.indices.compactMap { index in
+                guard remaining[index] > 0 else { return nil }
+                var lot = order[index]
+                lot.quantity = remaining[index]
+                lot.have = min(lot.have, lot.quantity)
+                return lot
+            }
+        }
+
+        /// Collection checks use the same matching rules without copying every leftover stock lot.
+        static func allocate(order: [Lot], builds: [[Lot]]) -> ([Allocation], [Int]) {
             var remaining = order.map { $0.status == .exclude ? 0 : max(0, $0.quantity) }
             var sources: [Key: [Int]] = [:]
             // Consume from the back so repeated requirements never rescan exhausted order lots.
@@ -54,14 +67,7 @@ extension BrickLink {
                     }
                 }
             }
-            self.allocations = allocations
-            leftovers = order.indices.compactMap { index in
-                guard remaining[index] > 0 else { return nil }
-                var lot = order[index]
-                lot.quantity = remaining[index]
-                lot.have = min(lot.have, lot.quantity)
-                return lot
-            }
+            return (allocations, remaining)
         }
 
         private struct Key: Hashable {
