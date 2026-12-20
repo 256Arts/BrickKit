@@ -1,13 +1,12 @@
 # BrickKit
 
-MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps: Brick Hub (`../Brick Hub`, App Store), its GPL BrickStock build
-(via `../BrickStoreKit`), and Brick Deals. Verify: `swift test`, and
+MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps, including Brick Hub and Brick Deals. Verify: `swift test`, and
 `xcodebuild -scheme BrickKit-Package -destination generic/platform=iOS build`.
 
 ## Rules
 
-- **No GPL code.** Never copy from `../BrickStore` (rgriebl/brickstore) or `../BrickStoreKit`. Anything BrickStore-specific
-  (its database, BrickStore-token sign-in, affiliate API key) belongs in BrickStoreKit, behind BrickCore's protocols.
+- Do not copy or translate implementation code from downstream apps or other inventory tools. Use published specifications and format fixtures for interoperability.
+- Keep app-specific databases, sign-in, and credentials in downstream integrations behind BrickCore's protocols.
 - App Store apps link only these packages, so nothing here may impersonate another app (client ids, user agents, keys).
 - Data sources are separate libraries implementing BrickCore protocols (`CatalogSource`, `PriceGuideProvider`);
   features (BrickInventoryTools) depend on BrickCore only. A new source (Brick Owl, Rebrickable) = a new library.
@@ -52,7 +51,7 @@ MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps
     `modify(field:operation:lots:)` (set/add/scale/percent/divideExactly/round/relative; limits on
     `LotField.numberLimits`, checked for every lot first), `assign` (per-lot numbers), `editText`, `set([LotValue])`, `replace([Lot])`,
     `group` (atomic). Decode with `userInfo[.brickLinkCatalog]` to resolve items/colors; lots encode only non-default fields.
-    `Inventory.apply(_:)` is pure; `InventoryDocument.apply(_:)` wraps it in one snapshot undo step (none if nothing changed; throws before changing anything). Async helpers fetch price guides / `ExchangeRateStore` first (they live in BrickStoreKit's `InventoryDocument+Edits`).
+    `Inventory.apply(_:)` is pure; `InventoryDocument.apply(_:)` wraps it in one snapshot undo step (none if nothing changed; throws before changing anything). Downstream async helpers fetch price guides or exchange rates before applying edits.
     Combining: one `Lot.MatchKey` (type/item id, color or any, condition, sub-condition, status, set role) drives consolidate,
     add-with-consolidation, copyFields, subtract and part-out (`LotMatching.swift`, ordered counts in `Tally`). `MergePolicy`
     = per-field `MergeMode`; a field's modes follow from its `MergeKind`, derived from the stored value's type. Quantities/have
@@ -73,8 +72,7 @@ MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps
 - **BrickLinkAPI**: `BrickLinkAPIClient` (actor) signs with `OAuth1` (one-legged, member's 4 tokens; 5,000 calls/day).
   Price guide naming trap: here `unit_quantity` = lots, `total_quantity` = items (the affiliate API is the reverse).
   `StoreAPIPriceGuideProvider` = 4 requests per price guide.
-- **BrickWorkspace**: the apps' shared layer, moved from BrickStoreKit (original code) or written clean-room (actions, MCP,
-  account models, demo). `Workspace` (catalog store + injected price guide provider + `BrickLinkAccount`, library, recents,
+- **BrickWorkspace**: the apps' shared workspace, document, and account layer. `Workspace` (catalog store + injected price guide provider + `BrickLinkAccount`, library, recents,
   `.bsx` working copies of BrickLink sources, `InventoryDocument` with snapshot undo/autosave). `BrickLinkAccount` (@Observable,
   single-flight downloads, order cache) talks through `AccountService` (one string credential in a `CredentialStore`;
   `features` gate carts/wanted lists/contacts; `signInForm` drives the app's sign-in view). `DemoAccountService` = offline demo
@@ -90,16 +88,3 @@ MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps
 - **BrickLinkWeb**: `BrickLinkPage` loads pages in a hidden `WebPage` (bot challenge needs JS; cookies shared per session)
   and polls a script. `SalesHistoryStore` (catalogPG.asp, cached a day), `PartOutValue` (catalogPOV.asp, USD).
   Scraping is for data with no API; prices stay on price guide APIs.
-
-## Provenance
-
-Clean-room rewrite done 2026-12-10: every file flagged by the Dec 2026 audit (code translated from GPL BrickStore) was
-deleted and rewritten from behaviour/spec, and an independent re-audit of all of `Sources` against `../BrickStore` plus a
-token n-gram scan against `../BrickStoreKit` found nothing translated. Remaining parallels are facts, kept on purpose: the
-`.bsx` format, BrickLink's upload/API formats and listing rules, the BKCT layout mirroring BrickStore's data model, and
-`XMLWorkarounds` (BrickLink API quirks). Keep it clean: never read BrickStore/BrickStoreKit source while writing code here,
-and no comments naming BrickStore internals.
-2026-12-13: BrickWorkspace's Documents/ and Account/{BrickLinkAccount,Credentials,PickProgress,Fulfillment}, and
-AppIntents/, were moved from BrickStoreKit after an audit against `../BrickStore` found them original (owner-written, not
-translated). Everything BrickStoreKit had that was translated (order/cart/wanted-list parsers, the MCP tools and action layer,
-the country table) stayed there; its replacements here were written clean-room.

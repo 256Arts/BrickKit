@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// The local inventories: `.bsx` files in the app's iCloud Documents folder (BrickStore in iCloud
-/// Drive), or the local Documents folder when iCloud is unavailable.
+/// The local inventories: `.bsx` files in the app's iCloud Documents folder, or in the local
+/// Documents folder when iCloud is unavailable.
 @MainActor @Observable
 public final class Library {
     public struct Item: Identifiable, Hashable, Sendable {
