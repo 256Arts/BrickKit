@@ -15,7 +15,16 @@ extension BrickLink.Picture {
     /// linear pass over the pixels.
     static func removingWhiteBackground(from data: Data) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let result = removingWhiteBackground(from: image) else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, result, nil)
+        return CGImageDestinationFinalize(dest) ? out as Data : nil
+    }
+
+    /// Clears border-connected white without re-encoding the image. Keep the original if this returns nil.
+    public static func removingWhiteBackground(from image: CGImage) -> CGImage? {
         let width = image.width, height = image.height
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
@@ -26,11 +35,7 @@ extension BrickLink.Picture {
 
         guard clearBackground(pixels, width: width, height: height) else { return nil }
 
-        guard let result = context.makeImage() else { return nil }
-        let out = NSMutableData()
-        guard let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(dest, result, nil)
-        return CGImageDestinationFinalize(dest) ? out as Data : nil
+        return context.makeImage()
     }
 
     /// Opaque pixels this close to white count as background. Strict, so the fill stops at the light grey outline
