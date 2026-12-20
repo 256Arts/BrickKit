@@ -8,7 +8,7 @@ extension BrickLink {
         case all
         /// Changed or added since the difference base (what the next upload sends). Store inventories only.
         case changed
-        /// Lots BrickLink would reject or that a refresh couldn't settle (see `Inventory.Row.attention`).
+        /// Lots with quantity, pricing or merge issues (see `Inventory.Row.attention`).
         case needsAttention
         /// `.exclude` lots: kept, but left out of totals and exports.
         case excluded
@@ -56,12 +56,12 @@ extension BrickLink {
 }
 
 extension BrickLink.Inventory.Row {
-    /// Why a lot needs attention: what BrickLink would reject, or what a store refresh couldn't merge.
+    /// Why a lot needs attention: quantity, pricing or merge issues.
     public struct Attention: OptionSet, Hashable, Sendable {
         public let rawValue: Int
         public init(rawValue: Int) { self.rawValue = rawValue }
 
-        /// The item or color isn't in the catalog (unresolved, or no color for a colored item).
+        @available(*, deprecated, message: "Catalog gaps no longer need attention. Check lot.reference.isResolved instead.")
         public static let notInCatalog = Attention(rawValue: 1 << 0)
         public static let noQuantity = Attention(rawValue: 1 << 1)
         /// No price on a store lot (other purposes don't need one).
@@ -78,7 +78,7 @@ extension BrickLink.Inventory.Row {
         var result: Attention = conflict == nil ? [] : .mergeConflict
         for problem in lot.listingProblems {
             switch problem {
-            case .notInCatalog: result.insert(.notInCatalog)
+            case .notInCatalog: continue // The local catalog can be incomplete even for valid BrickLink lots.
             case .noQuantity: result.insert(.noQuantity)
             case .noPrice: if purpose == .store { result.insert(.noPrice) }
             case .tierSkipped, .tierQuantityNotRising, .tierUnpriced, .tierPriceNotFalling: result.insert(.tierPriceConflict)

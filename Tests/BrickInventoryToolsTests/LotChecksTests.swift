@@ -42,6 +42,20 @@ private func lot(_ id: String = "3001", color: UInt32 = 1, quantity: Int = 1, pr
         #expect(l.errorFields == [.itemID, .color, .tierP2])
     }
 
+    @Test func catalogGapsAloneDoNotNeedAttention() {
+        let priced = BrickLink.Inventory.Row(lot: lot(price: 1), index: 0, base: nil)
+        let unpriced = BrickLink.Inventory.Row(lot: lot(), index: 1, base: nil)
+        let empty = BrickLink.Inventory.Row(lot: lot(quantity: 0, price: 1), index: 2, base: nil)
+        #expect(priced.lot.listingProblems == [.notInCatalog])
+        #expect(priced.attention(purpose: .store).isEmpty)
+        #expect(unpriced.attention(purpose: .store) == .noPrice)
+        #expect(unpriced.attention(purpose: .collection).isEmpty)
+        #expect(empty.attention(purpose: .collection) == .noQuantity)
+        let rows = [priced, unpriced, empty]
+        #expect(BrickLink.LotScope.Counts(rows, purpose: .store)[.needsAttention] == 2)
+        #expect(BrickLink.LotScope.Counts(rows, purpose: .collection)[.needsAttention] == 1)
+    }
+
     @Test func differencesUseTheUploadAllowList() {
         let original = lot(quantity: 2, price: 1)
         var edited = original
@@ -98,7 +112,7 @@ private func lot(_ id: String = "3001", color: UInt32 = 1, quantity: Int = 1, pr
         #expect(stats.lots == 1 && stats.items == 10)
         #expect(stats.value == 10 && abs(stats.lowestValue - 7.2) < 1e-9) // 0.8 (tier 1 reached) less 10%
         #expect(stats.cost == 2.5 && stats.weight == 20 && stats.lotsWithoutWeight == 0)
-        #expect(stats.lotsNeedingAttention == 1 && stats.incompleteLots == 1 && stats.changedLots == 0)
+        #expect(stats.lotsNeedingAttention == 0 && stats.incompleteLots == 1 && stats.changedLots == 0)
         let all = BrickLink.Inventory.Statistics(lots: [a, b], includesExcluded: true)
         #expect(all.lots == 2 && all.lotsWithoutWeight == 1 && all.weight == 20)
 
