@@ -1,6 +1,6 @@
 # BrickKit
 
-MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by Jayden's LEGO apps, including Brick Hub and Brick Deals. Verify: `swift test`, and
+MIT Swift packages (iOS/macOS/visionOS 26, Swift 6) shared by 256 Arts apps, including Brick Hub and Brick Deals. Verify: `swift test`, and
 `xcodebuild -scheme BrickKit-Package -destination generic/platform=iOS build`.
 
 ## Rules
