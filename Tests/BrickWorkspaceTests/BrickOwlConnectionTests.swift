@@ -17,11 +17,12 @@ import Testing
         let credentials = BrickLink.InMemoryCredentialStore(credential: "test")
         let connection = BrickOwlConnection(credentials: credentials) { key in
             #expect(key == "test")
-            return []
+            return try BrickOwlCollection.decode(Data("[]".utf8))
         }
         try connection.checkConnection()
         #expect(connection.isConnected)
-        _ = try await connection.refresh()
+        let collection = try await connection.refresh()
+        #expect(collection.count == 0)
         let revision = connection.revision
         try connection.disconnect()
         #expect(connection.revision != revision)
@@ -36,7 +37,7 @@ import Testing
         let connection = BrickOwlConnection(credentials: credentials) { _ in
             start.finish()
             for await _ in finish {}
-            return []
+            return try BrickOwlCollection.decode(Data("[]".utf8))
         }
         let request = Task { try await connection.refresh(connectingWith: "test") }
         for await _ in started {}
@@ -51,15 +52,12 @@ import Testing
         let folder = try TemporaryFolder()
         let workspace = try makeActionsWorkspace(folder)
         let credentials = BrickLink.InMemoryCredentialStore()
-        // Inject model columns, not a guessed API response. Reopen the connection for the second download.
         let connection = BrickOwlConnection(credentials: credentials) { _ in
-            [BrickOwlTable(name: "", rows: [["A": "771344-81", "B": "5"]])]
+            try BrickOwlCollection.decode(Data(#"[{"boid":"123456-81","qty":"5","con":"new"}]"#.utf8))
         }
-        let tables = try await connection.refresh(connectingWith: "test")
-        var mapping = BrickOwlTable.Mapping()
-        mapping.boid = "A"
-        mapping.quantity = "B"
-        let preview = try await tables[0].preview(mapping, catalog: await workspace.loadedCatalog())
+        let collection = try await connection.refresh(connectingWith: "test")
+        #expect(credentials.credential() == "test")
+        let preview = try await collection.preview(catalog: await workspace.loadedCatalog())
         let copy = try preview.localCopy(selected: Set(preview.lots.map(\.id)), currencyCode: "CAD")
         let id = try await workspace.saveToLibrary(copy, named: "Collection")
         let document = try await workspace.actions.document(id)
@@ -67,7 +65,10 @@ import Testing
         let lot = try #require(document.inventory.lots.first)
         _ = try document.apply(.moveToLocation(lots: [lot.id], to: "Shelf A", quantity: 2))
         let revision = document.revision
-        let reopened = BrickOwlConnection(credentials: credentials) { _ in [] }
+        // Reopen to perform another download without waiting for the request throttle.
+        let reopened = BrickOwlConnection(credentials: credentials) { _ in
+            try BrickOwlCollection.decode(Data("[]".utf8))
+        }
         try reopened.checkConnection()
         #expect(reopened.isConnected)
         _ = try await reopened.refresh()

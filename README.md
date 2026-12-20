@@ -33,9 +33,9 @@ reference keeps its source and IDs and is excluded from stock matching until cor
 
 Offline item and color identifiers come from [Rebrickable's downloads](https://rebrickable.com/downloads/).
 Refresh with `python3 Scripts/generate-rebrickable-mapping.py`. The tests link to public examples of the
-CSV headers and use synthetic quantities. [Brick Owl](https://www.brickowl.com/api_docs) tests use
-model rows, not a purported success fixture. The client accepts root or named arrays of records and
-requires the caller to select the BOID and quantity fields. It never writes to the provider.
+CSV headers and use synthetic quantities. The [Brick Owl](https://www.brickowl.com/api_docs) client
+decodes the collection's BOID (including the color suffix), quantity and condition automatically.
+Tests use synthetic values in the verified response shape. The client never writes to the provider.
 
 ## License
 

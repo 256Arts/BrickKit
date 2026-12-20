@@ -3,7 +3,7 @@ import Foundation
 /// https://www.brickowl.com/api_docs — Collection > Lots. No arbitrary routes or request parameters.
 public enum BrickOwlClient {
     public enum Failure: Error, Equatable {
-        case accessDenied, throttled, unavailable, unsupportedResponse, tooLarge, invalidMapping, invalidRow(Int)
+        case accessDenied, throttled, unavailable, unsupportedResponse, tooLarge, invalidSelection, invalidRow(Int)
     }
 
     static let endpoint = URL(string: "https://api.brickowl.com/v1/collection/lots")!
@@ -46,7 +46,7 @@ public enum BrickOwlClient {
         }
     }
 
-    public static func collection(key: String) async throws -> [BrickOwlTable] {
+    public static func collection(key: String) async throws -> BrickOwlCollection {
         let request = try request(key: key)
         let session = URLSession(configuration: configuration())
         defer { session.invalidateAndCancel() }
@@ -59,7 +59,7 @@ public enum BrickOwlClient {
                 data.append(byte)
             }
             try Task.checkCancellation()
-            return try BrickOwlTable.tables(in: data)
+            return try BrickOwlCollection.decode(data)
         } catch let failure as Failure {
             throw failure
         } catch {

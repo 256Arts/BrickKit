@@ -10,12 +10,12 @@ public final class BrickOwlConnection {
     public private(set) var isRefreshing = false
     public private(set) var revision = UUID()
     private let credentials: any BrickLink.CredentialStore
-    private let download: @Sendable (String) async throws -> [BrickOwlTable]
+    private let download: @Sendable (String) async throws -> BrickOwlCollection
     private var nextRequest = ContinuousClock.now
 
     init(credentials: any BrickLink.CredentialStore = BrickLink.KeychainCredentialStore(
         service: "Brick Owl", account: "collection", synchronizes: false
-    ), download: @escaping @Sendable (String) async throws -> [BrickOwlTable] = BrickOwlClient.collection(key:)) {
+    ), download: @escaping @Sendable (String) async throws -> BrickOwlCollection = BrickOwlClient.collection(key:)) {
         self.credentials = credentials
         self.download = download
     }
@@ -25,7 +25,7 @@ public final class BrickOwlConnection {
     }
 
     /// A new key isn't committed until a supported response comes back. There is no polling.
-    public func refresh(connectingWith offered: String? = nil) async throws -> [BrickOwlTable] {
+    public func refresh(connectingWith offered: String? = nil) async throws -> BrickOwlCollection {
         guard !isRefreshing, ContinuousClock.now >= nextRequest else { throw BrickOwlClient.Failure.throttled }
         guard !isConnected || offered == nil else { throw BrickOwlClient.Failure.accessDenied }
         guard let key = try offered ?? credentials.credential(), !key.isEmpty else {
@@ -35,12 +35,12 @@ public final class BrickOwlConnection {
         defer { isRefreshing = false }
         nextRequest = ContinuousClock.now + .seconds(1)
         let start = revision
-        let tables = try await download(key)
+        let collection = try await download(key)
         try Task.checkCancellation()
         guard start == revision else { throw CancellationError() }
         if offered != nil { try credentials.setCredential(key) }
         isConnected = true
-        return tables
+        return collection
     }
 
     public func disconnect() throws {
