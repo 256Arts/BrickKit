@@ -71,7 +71,11 @@ public struct CatalogBuilder {
         let (cmID, cmSystem, cmExt, cmDescr) = (try colorMappings.column("id"), try colorMappings.column("ext_system"),
                                                  try colorMappings.column("ext_id"), try colorMappings.column("ext_descr"))
         var blColor: [Int: (id: UInt32, name: String)] = [:]
+        // A color can list several LDraw ids (Black: 256 Rubber_Black, then 0). The export id is the color's own; the
+        // others are only accepted on import.
         var ldrawColor: [Int: Int32] = [:]
+        var exportedLDraw: Set<Int> = []
+        let cmExport = try colorMappings.column("is_export_id")
         try colorMappings.forEachRow { row in
             guard let id = Int(row[cmID]) else { return }
             switch row[cmSystem] {
@@ -79,7 +83,9 @@ public struct CatalogBuilder {
                 guard blColor[id] == nil, let ext = UInt32(row[cmExt]) else { return }
                 blColor[id] = (ext, Self.firstName(row[cmDescr]) ?? "")
             case "LD":
-                if ldrawColor[id] == nil, let ext = Int32(row[cmExt]) { ldrawColor[id] = ext }
+                guard let ext = Int32(row[cmExt]) else { return }
+                let isExport = row[cmExport] == "True" && exportedLDraw.insert(id).inserted
+                if isExport || ldrawColor[id] == nil { ldrawColor[id] = ext }
             default: break
             }
         }

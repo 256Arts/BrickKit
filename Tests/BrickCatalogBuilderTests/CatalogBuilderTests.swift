@@ -10,7 +10,7 @@ import Testing
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let files = [
             "colors": "id,name,rgb,is_trans,num_parts,num_sets,y1,y2\n-1,[Unknown],0033B2,False,1,1,2000,2000\n0,Black,05131D,False,1,1,1957,2027\n4,Red,C91A09,False,1,1,1949,2027\n",
-            "color_mappings": "id,ext_system,ext_id,ext_descr,is_export_id,is_import_id\n0,BL,11,\"[\"\"Black\"\"]\",True,True\n4,BL,5,\"[\"\"Red\"\"]\",True,True\n4,LD,4,\"[\"\"Red\"\"]\",False,True\n",
+            "color_mappings": "id,ext_system,ext_id,ext_descr,is_export_id,is_import_id\n0,BL,11,\"[\"\"Black\"\"]\",True,True\n0,LD,256,\"[\"\"Rubber_Black\"\"]\",False,True\n0,LD,0,\"[\"\"Black\"\"]\",True,True\n4,BL,5,\"[\"\"Red\"\"]\",True,True\n4,LD,4,\"[\"\"Red\"\"]\",False,True\n",
             "part_categories": "id,name\n1,Bricks\n",
             "parts": "part_num,name,part_cat_id,part_material\n3001,\"Brick 2 x 4\",1,Plastic\n3001pr0001,\"Brick 2 x 4, printed\",1,Plastic\n",
             "part_mappings": "part_num,ext_system,ext_id,is_export_id,is_import_id\n3001pr0001,BL,3001pb001,True,True\n3001,BO,99,True,True\n",
@@ -38,6 +38,8 @@ import Testing
 
         // Rebrickable color 0 (Black) is BrickLink 11; 4 (Red) is 5.
         #expect(catalog.color(id: 11)?.name == "Black" && catalog.color(id: 5)?.ldrawID == 4)
+        // Of several LDraw ids the export one wins, not the first (256); a lone import id still counts (Red).
+        #expect(catalog.color(id: 11)?.ldrawID == 0)
         let brick = try #require(catalog.item(typeID: "P", id: "3001"))
         #expect(brick.name == "Brick 2 x 4" && brick.category?.name == "Bricks")
         #expect(brick.color(forPCC: 300126)?.id == 11 && brick.knownColors.map(\.id) == [5, 11])
