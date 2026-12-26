@@ -44,7 +44,8 @@ At the arrays offset, eight arrays follow, each a `u32` count + elements:
 ## LDraw parts
 
 `LDPT` (`Catalog.ldrawPartMap()`, built with `brick-catalog build --ldraw-parts`) maps LDraw part files to this file's parts.
-It's in the catalog, so the two always match; a catalog without the section has no map, and older readers skip it.
+The published catalog has it. It's in the catalog, so the two always match; a catalog without the section has no map, and older
+readers skip it.
 
 Section version `u32` (1; ignore the section if it's another) · attribution · SHA-256 (hex) of the source `part_mappings.csv` ·
 count `u32`, then per LDraw id, sorted by its bytes: id, status `u8`, candidate count `u32`, then per candidate: Rebrickable

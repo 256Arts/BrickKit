@@ -25,7 +25,7 @@ jobs:
           done
           gunzip downloads/*.csv.gz
       - name: Build catalog
-        run: swift run -c release brick-catalog build downloads -o catalog-v2.bkct --compress
+        run: swift run -c release brick-catalog build downloads -o catalog-v2.bkct --ldraw-parts --compress
       - name: Publish release asset
         env:
           GH_TOKEN: ${{ github.token }}
