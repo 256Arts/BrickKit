@@ -1,4 +1,5 @@
 import BrickCore
+import CryptoKit
 import Foundation
 
 /// Builds a BKCT catalog (`CatalogWriter`) from Rebrickable's CSV downloads (https://rebrickable.com/downloads/), re-keyed
@@ -22,14 +23,20 @@ public struct CatalogBuilder {
         public var unmappedMinifigs = 0
         public var droppedLots = 0
         public var droppedColors: [String] = []
+        /// Entries of the LDraw part map, and mapping rows without a usable LDraw id (`n/a`).
+        public var ldrawParts: [BrickLink.LDrawPartMap.Status: Int] = [:]
+        public var skippedLDrawMappings = 0
     }
 
     public let directory: URL
     public var generationDate: Date
+    /// Adds the LDraw part map (`Catalog.ldrawPartMap()`).
+    public var includesLDrawParts: Bool
 
-    public init(directory: URL, generationDate: Date = .now) {
+    public init(directory: URL, generationDate: Date = .now, includesLDrawParts: Bool = false) {
         self.directory = directory
         self.generationDate = generationDate
+        self.includesLDrawParts = includesLDrawParts
     }
 
     private struct RawItem {
@@ -135,6 +142,11 @@ public struct CatalogBuilder {
             var item = RawItem(type: "P", id: id, name: row[ptName], categoryID: UInt32(row[ptCat]))
             item.alternateIDs = Array(ids?.dropFirst() ?? [])
             raw.append(item)
+        }
+        if includesLDrawParts {
+            let map = try ldrawPartMap(catalogIDs: blPart, report: &report)
+            for entry in map.entries { report.ldrawParts[entry.status, default: 0] += 1 }
+            writer.ldrawPartMap = map
         }
         var blSet: [String: (type: Character, id: String)] = [:]
         let setTable = try table("sets")
@@ -273,6 +285,55 @@ public struct CatalogBuilder {
             report.itemCounts[item.type, default: 0] += 1
         }
         return (writer, report)
+    }
+
+    /// Joins Rebrickable's LDraw and BrickLink part mappings on its own part. Every row counts, so a part that more than
+    /// one row claims stays ambiguous instead of the import row winning.
+    private func ldrawPartMap(catalogIDs: [String: String], report: inout Report) throws -> BrickLink.LDrawPartMap {
+        typealias Map = BrickLink.LDrawPartMap
+        struct Mapping { var part, external: String; var isExport, isImport: Bool }
+        let table = try table("part_mappings")
+        let (num, system, ext, export, importing) = (try table.column("part_num"), try table.column("ext_system"), try table.column("ext_id"),
+                                                     try table.column("is_export_id"), try table.column("is_import_id"))
+        var ldraw: [Mapping] = []
+        var brickLink: [String: [Mapping]] = [:]
+        try table.forEachRow { row in
+            let mapping = Mapping(part: row[num], external: row[ext], isExport: row[export] == "True", isImport: row[importing] == "True")
+            switch row[system] {
+            case "LD": ldraw.append(mapping)
+            case "BL" where !mapping.external.isEmpty: brickLink[mapping.part, default: []].append(mapping)
+            default: break
+            }
+        }
+        // Rebrickable's id for one part can be BrickLink's for another, and the catalog has one item for both.
+        let mixedIDs = Set(catalogIDs.filter { brickLink[$0.key] == nil }.values)
+            .intersection(catalogIDs.filter { brickLink[$0.key] != nil }.values)
+
+        var candidates: [String: [Map.Candidate]] = [:]
+        for mapping in ldraw {
+            guard let id = Map.normalizedID(mapping.external) else { report.skippedLDrawMappings += 1; continue }
+            var flags: Map.Candidate.Flags = []
+            if mapping.isImport { flags.insert(.ldrawImport) }
+            if mapping.isExport { flags.insert(.ldrawExport) }
+            func add(_ partID: String, _ source: Map.IDSource, _ extra: Map.Candidate.Flags) {
+                var candidate = Map.Candidate(rebrickableID: mapping.part, partID: partID, idSource: source, flags: flags.union(extra))
+                if mixedIDs.contains(partID) { candidate.flags.insert(.mixedItem) }
+                // Ids that only differ in case are the same file.
+                if let same = candidates[id]?.firstIndex(where: { $0.rebrickableID == mapping.part && $0.partID == partID && $0.idSource == source }) {
+                    candidates[id]![same].flags.formUnion(candidate.flags)
+                } else {
+                    candidates[id, default: []].append(candidate)
+                }
+            }
+            // Other BrickLink ids are only alternates, unless there's no export.
+            let rows = brickLink[mapping.part] ?? []
+            let exports = rows.filter(\.isExport)
+            for row in exports.isEmpty ? rows : exports { add(row.external, .brickLink, row.isImport ? .brickLinkImport : []) }
+            if rows.isEmpty { add(mapping.part, .rebrickable, []) }
+        }
+        let source = try Data(contentsOf: directory.appending(path: "part_mappings.csv"), options: .alwaysMapped)
+        return Map(attribution: Self.attribution, sourceSHA256: SHA256.hash(data: source).map { String(format: "%02x", $0) }.joined(),
+                   entries: candidates.map { .init(ldrawID: $0, candidates: $1) })
     }
 
     public enum BuildError: Error, LocalizedError {

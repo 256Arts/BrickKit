@@ -68,7 +68,7 @@ public struct CatalogWriter {
 
     enum Section: CaseIterable {
         case meta, colors, ldrawColors, categories, itemTypes, itemChangelog, colorChangelog, relationships, data
-        case relationshipMatches, items
+        case relationshipMatches, items, ldrawParts
 
         var tagValue: UInt32 {
             switch self {
@@ -83,6 +83,7 @@ public struct CatalogWriter {
             case .data: tag("DATA")
             case .relationshipMatches: tag("RELM")
             case .items: tag("ITEM")
+            case .ldrawParts: tag("LDPT")
             }
         }
     }
@@ -102,6 +103,8 @@ public struct CatalogWriter {
     public var relationships: [BrickLink.Relationship] = []
     /// Sorted by id.
     public var relationshipMatches: [BrickLink.CatalogRelationshipMatch] = []
+    /// `nil` leaves the section out.
+    public var ldrawPartMap: BrickLink.LDrawPartMap?
 
     private var records = Buffer()
     private var blob = Buffer()
@@ -167,7 +170,7 @@ public struct CatalogWriter {
 
     /// The whole file.
     public func data() throws -> Data {
-        let sections = Section.allCases
+        let sections = Section.allCases.filter { $0 != .ldrawParts || ldrawPartMap != nil }
         let headerSize = 16 + sections.count * 12
         var out = Buffer()
         out.append(Self.magic)
@@ -238,6 +241,7 @@ public struct CatalogWriter {
                     }
                 }
                 out.bytes.append(contentsOf: rebased)
+            case .ldrawParts: ldrawPartMap?.write(to: &out)
             }
             out.patch(UInt32(section.tagValue), at: tableStart + i * 12)
             out.patch(UInt32(start), at: tableStart + i * 12 + 4)

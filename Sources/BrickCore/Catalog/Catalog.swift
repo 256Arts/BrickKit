@@ -49,6 +49,7 @@ extension BrickLink {
 
         let file: MappedFile
         let itemRecords: PackedArray<ItemRecord>
+        private let ldrawPartSection: CatalogReader?
         private let overlay = Mutex<Catalog?>(nil)
 
         /// Items this device fetched from BrickLink (`CatalogSupplement`), looked up after the file's own items.
@@ -127,6 +128,7 @@ extension BrickLink {
             }
             itemRecords = PackedArray(file: file, prefixOffset: items.position - 4, count: itemCount)
             self.file = file
+            ldrawPartSection = reader(.ldrawParts)
 
             try validate()
             file.advise(MADV_RANDOM) // lazy access from now on
@@ -146,6 +148,13 @@ extension BrickLink {
         /// Searches BrickLink colors, then LDraw-only extras.
         public func color(ldrawID: Int32) -> Color? {
             colors.first { $0.ldrawID == ldrawID } ?? ldrawExtraColors.first { $0.ldrawID == ldrawID }
+        }
+
+        /// Which parts LDraw's part files are. Decodes the whole section, so keep the result. `nil` if the file has none (or a
+        /// newer layout); a corrupt one throws here, never when opening the catalog.
+        public func ldrawPartMap() throws -> LDrawPartMap? {
+            guard var section = ldrawPartSection else { return nil }
+            return try LDrawPartMap(from: &section)
         }
 
         /// The item in the file, else in the on-device supplement. Items are sorted by (item type code, id bytes).
