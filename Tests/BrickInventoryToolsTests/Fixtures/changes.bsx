@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BrickStoreXML>
+ <Inventory Currency="EUR" BrickLinkChangelogId="77" Purpose="Store">
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>20</Qty>
+   <Have>3</Have>
+   <Price>0.120</Price>
+   <Condition>N</Condition>
+   <Bulk>5</Bulk>
+   <Cost>0.052</Cost>
+   <Comments>new &amp; shiny</Comments>
+   <Remarks>Bin &lt;C&gt;</Remarks>
+   <Reserved>buyer1</Reserved>
+   <LotID>123456</LotID>
+   <TQ1>10</TQ1>
+   <TP1>0.090</TP1>
+   <TQ2>50</TQ2>
+   <TP2>0.070</TP2>
+   <TQ3>100</TQ3>
+   <TP3>0.080</TP3>
+   <TotalWeight>50.0000</TotalWeight>
+   <MarkerText>check</MarkerText>
+   <MarkerColor>#ff8000</MarkerColor>
+   <DateAdded>2023-11-14T22:13:20Z</DateAdded>
+   <DateLastSold>2024-03-09T16:02:03Z</DateLastSold>
+   <DifferenceBaseValues Qty="12" Price="0.100" Sale="15" Comments="Nice &amp; &lt;clean&gt; &quot;bricks&quot;" Remarks="Bin A&amp;B &lt;1&gt;" TP2="0.085" Retain="Y" Stockroom="B" TotalWeight="30.0000"/>
+  </Item>
+  <Item>
+   <ItemID>sw0001</ItemID>
+   <ItemTypeID>M</ItemTypeID>
+   <ColorID>0</ColorID>
+   <ItemName>Battle Droid</ItemName>
+   <ItemTypeName>Minifigure</ItemTypeName>
+   <ColorName>(Not Applicable)</ColorName>
+   <CategoryID>65</CategoryID>
+   <CategoryName>Star Wars</CategoryName>
+   <Status>X</Status>
+   <Qty>-2</Qty>
+   <Price>12.346</Price>
+   <Condition>N</Condition>
+   <SubCondition>M</SubCondition>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>0</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName></ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>4</Qty>
+   <Have>1</Have>
+   <Price>0.000</Price>
+   <Condition>X</Condition>
+  </Item>
+  <Item>
+   <ItemID>99999</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>77</ColorID>
+   <ItemName>Mystery</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Weird</ColorName>
+   <CategoryID>9</CategoryID>
+   <CategoryName>Cat</CategoryName>
+   <Status>I</Status>
+   <Qty>3</Qty>
+   <Price>0.333</Price>
+   <Condition>U</Condition>
+   <LotID>99</LotID>
+   <Stockroom>A</Stockroom>
+   <DifferenceBaseValues Qty="7" Condition="N"/>
+  </Item>
+  <Item>
+   <ItemID>x</ItemID>
+   <ItemTypeID></ItemTypeID>
+   <ColorID>4294967295</ColorID>
+   <ItemName></ItemName>
+   <ItemTypeName></ItemTypeName>
+   <ColorName></ColorName>
+   <CategoryID>4294967295</CategoryID>
+   <CategoryName></CategoryName>
+   <Status>I</Status>
+   <Qty>0</Qty>
+   <Price>0.000</Price>
+   <Condition>N</Condition>
+   <Comments>line1
+line2	tab</Comments>
+   <Stockroom>C</Stockroom>
+  </Item>
+  <Item>
+   <ItemID>3001</ItemID>
+   <ItemTypeID>P</ItemTypeID>
+   <ColorID>5</ColorID>
+   <ItemName>Brick 2 x 4</ItemName>
+   <ItemTypeName>Part</ItemTypeName>
+   <ColorName>Red</ColorName>
+   <CategoryID>1</CategoryID>
+   <CategoryName>Brick</CategoryName>
+   <Status>I</Status>
+   <Qty>1</Qty>
+   <Have>3</Have>
+   <Price>0.100</Price>
+   <Condition>N</Condition>
+   <Bulk>5</Bulk>
+   <Sale>15</Sale>
+   <Cost>0.052</Cost>
+   <Comments>Nice &amp; &lt;clean&gt; &quot;bricks&quot;</Comments>
+   <Remarks>Bin A&amp;B &lt;1&gt;</Remarks>
+   <Reserved>buyer1</Reserved>
+   <TQ1>10</TQ1>
+   <TP1>0.090</TP1>
+   <TQ2>50</TQ2>
+   <TP2>0.085</TP2>
+   <TQ3>100</TQ3>
+   <TP3>0.080</TP3>
+   <Retain/>
+   <Stockroom>B</Stockroom>
+   <TotalWeight>2.5000</TotalWeight>
+   <MarkerText>check</MarkerText>
+   <MarkerColor>#ff8000</MarkerColor>
+   <DateAdded>2023-11-14T22:13:20Z</DateAdded>
+   <DateLastSold>2024-03-09T16:02:03Z</DateLastSold>
+  </Item>
+ </Inventory>
+ <GuiState Application="BrickStore" Version="2">
+  <ColumnLayout>abc</ColumnLayout>
+ </GuiState>
+</BrickStoreXML>
